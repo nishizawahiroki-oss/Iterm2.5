@@ -120,6 +120,13 @@ class iTermTmuxSCPFile: TransferrableFile {
     // Most recently parsed progress record, or nil before the first one arrives.
     @objc private(set) var progressSnapshot: iTermTmuxSCPFileProgress?
 
+    // Guid of the session that started this transfer. TransferrableFile has no
+    // back-pointer to a session, and the in-terminal progress HUD has to show
+    // the chip on that session only, so the guid rides along in the progress
+    // notification's userInfo. Nil means no session claims the transfer and the
+    // HUD stays hidden; the Downloads menu still shows it.
+    @objc var sessionGUID: String?
+
     @objc(initWithPath:destinationRoot:)
     init(path: SCPPath, destinationRoot: String) {
         self.path = path
@@ -335,8 +342,13 @@ class iTermTmuxSCPFile: TransferrableFile {
         progressSnapshot = snapshot
         applyProgress(percent: percent, done: state == "done")
         FileTransferManager.sharedInstance().transferrableFileProgressDidChange(self)
+        var userInfo: [AnyHashable: Any] = [:]
+        if let sessionGUID {
+            userInfo[iTermDownloadProgressSnapshot.sessionGUIDUserInfoKey] = sessionGUID
+        }
         NotificationCenter.default.post(name: iTermTmuxSCPFile.progressDidChangeNotification,
-                                        object: self)
+                                        object: self,
+                                        userInfo: userInfo)
 
         switch state {
         case "done":
@@ -496,5 +508,53 @@ class iTermTmuxSCPFile: TransferrableFile {
             return ("~/Downloads/iterm-scp" as NSString).expandingTildeInPath
         }
         return (root as NSString).expandingTildeInPath
+    }
+}
+
+// The in-terminal progress HUD renders any object that reports progress this
+// way. Conforming explicitly is preferable to leaving it to the key-value
+// coding fallback in +[iTermDownloadProgressSnapshot snapshotFromReporter:],
+// because the compiler then checks that the two sides agree; the fallback
+// exists only so the HUD can be merged ahead of a producer.
+//
+// These forward to the last parsed record rather than storing a second copy,
+// so there is one source of truth for what the script last reported.
+extension iTermTmuxSCPFile: iTermDownloadProgressReporting {
+    var name: String {
+        if let name = progressSnapshot?.name, !name.isEmpty {
+            return name
+        }
+        // Before the first record arrives, fall back to the remote basename so
+        // the chip has something to show the moment the transfer starts.
+        return remoteBaseName
+    }
+
+    var percent: Int {
+        return progressSnapshot?.percent ?? -1
+    }
+
+    var speed: String {
+        return progressSnapshot?.speed ?? ""
+    }
+
+    var eta: String {
+        return progressSnapshot?.eta ?? ""
+    }
+
+    // The wire values are shared with it2scp-fetch.sh and with
+    // iTermDownloadProgressSnapshot.State, which parses them.
+    var state: String {
+        return progressSnapshot?.state ?? "starting"
+    }
+
+    // The snapshot calls this errorReason; the HUD contract calls it
+    // errorMessage. Fall back to the failure recorded by -finish(errorReason:)
+    // for failures that happen before any record is parsed, such as the script
+    // being missing.
+    var errorMessage: String? {
+        if let reason = progressSnapshot?.errorReason, !reason.isEmpty {
+            return reason
+        }
+        return _error
     }
 }

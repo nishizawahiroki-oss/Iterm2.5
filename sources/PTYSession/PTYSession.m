@@ -14752,6 +14752,11 @@ typedef NS_ENUM(NSUInteger, PTYSessionTmuxReport) {
         NSString *destinationRoot = [iTermTmuxSCPFile destinationRootFromAdvancedSettings];
         iTermTmuxSCPFile *tmuxFile = [[[iTermTmuxSCPFile alloc] initWithPath:path
                                                              destinationRoot:destinationRoot] autorelease];
+        // TransferrableFile has no back-pointer to a session, so tell the
+        // transfer which one to route its progress notifications to. Without
+        // this the download still runs and appears in the Downloads menu, but
+        // no session claims it and the in-terminal progress chip stays hidden.
+        tmuxFile.sessionGUID = self.guid;
         [tmuxFile download];
         return;
     }

@@ -673,10 +673,19 @@ force:
 HIROKI_SUITE = iterm2-hiroki
 HIROKI_APP = $(APPS)/iTerm2 Hiroki.app
 
+# it2scp-fetch.sh is a bundle resource rather than a compiled source, and
+# tools/add_file_to_xcodeproj.rb only knows how to add to Compile Sources.
+# Adding a Copy Bundle Resources entry by hand would mean letting the xcodeproj
+# gem re-serialize project.pbxproj wholesale, which produces a diff large enough
+# to make rebasing onto upstream painful. Copying it in after the build keeps
+# project.pbxproj untouched and still lets iTermTmuxSCPFile find the script with
+# -[NSBundle pathForResource:ofType:].
 hiroki:
 	cp plists/hiroki-iTerm2.plist plists/iTerm2.plist
 	xcodebuild -scheme iTerm2 -configuration Development -destination 'platform=macOS' -skipPackagePluginValidation $(SIGNING_FLAGS) $(ARCH_FLAGS) SYMROOT="$(BUILD_DIR)" && \
 	chmod -R go+rX $(BUILD_DIR)/Development
+	install -m 0755 HirokiCustom/scripts/it2scp-fetch.sh \
+	  "$(BUILD_DIR)/Development/iTerm2.app/Contents/Resources/it2scp-fetch.sh"
 
 hiroki-run: hiroki
 	"$(BUILD_DIR)/Development/iTerm2.app/Contents/MacOS/iTerm2" -suite $(HIROKI_SUITE)
