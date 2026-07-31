@@ -39,6 +39,7 @@
 @class iTermBrowserViewController;
 @class iTermCodeReviewPromptView;
 @class iTermDiffWaitingPromptView;
+@class iTermDownloadProgressSnapshot;
 @class iTermFindDriver;
 @class iTermImageWrapper;
 @class iTermIncrementalMinimapView;
@@ -345,6 +346,17 @@ typedef NS_ENUM(NSUInteger, iTermSessionViewFindDriver) {
 - (void)showUnobtrusiveMessage:(NSString *)message duration:(NSTimeInterval)duration;
 - (void)showUploadIndicatorWithFilename:(NSString *)filename onCancel:(void (^)(void))onCancel;
 - (void)hideUploadIndicator;
+
+// Shows, or updates, the download progress chip in the top-right corner of the
+// terminal content. Creates the chip on first call and animates it in. When the
+// snapshot says the transfer is over and no other transfer is still running,
+// the chip lingers briefly so the final state can be read and then animates
+// away by itself. Does nothing if the HUD is disabled in advanced settings.
+- (void)showDownloadProgress:(iTermDownloadProgressSnapshot *)snapshot;
+
+// Animates the download progress chip away immediately, if there is one.
+- (void)hideDownloadProgressIndicator;
+
 - (void)setSuppressLegacyDrawing:(BOOL)suppressLegacyDrawing;
 - (void)takeFindDriverFrom:(SessionView *)donorView delegate:(id<iTermFindDriverDelegate>)delegate;
 

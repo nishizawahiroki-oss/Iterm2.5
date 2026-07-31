@@ -457,6 +457,7 @@ extern NSString *const iTermAdvancedSettingsDidChange;
 + (BOOL)showBlockBoundaries;
 + (BOOL)showButtonsForSelectedCommand;
 + (BOOL)showDirtyRectsInLegacyRenderer;
++ (BOOL)showDownloadProgressHUD;
 + (BOOL)showHintsInSplitPaneMenuItems;
 + (BOOL)showMetalFPSmeter;
 + (void)setShowMetalFPSmeter:(BOOL)value;

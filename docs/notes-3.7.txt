@@ -2391,3 +2391,11 @@ Bug Fixes:
   turned into arrow keys and stops typing from
   snapping the view back to the bottom while a
   full-screen app is showing.
+- A download progress chip now appears in the
+  top-right corner of a session while a file is
+  downloading, showing the file name, percent
+  complete, transfer rate, and time remaining.
+  It slides away when the transfer finishes.
+  Turn it off with the “Show a download progress
+  chip in the top right of the terminal?”
+  advanced setting.

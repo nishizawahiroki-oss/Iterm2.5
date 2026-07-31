@@ -81,6 +81,7 @@ extern NSString *const PTYSessionArrangementOptionsInhibitRelaunch;
 @class iTermChannelClient;
 @class iTermConductor;
 @protocol iTermContentSubscriber;
+@class iTermDownloadProgressSnapshot;
 @class iTermEchoProbe;
 @class iTermExpect;
 @class iTermImageWrapper;
@@ -1290,6 +1291,11 @@ webViewConfiguration:(nullable WKWebViewConfiguration *)webViewConfiguration
 - (void)toggleSettingWithKey:(NSString *)key
                    isProfile:(BOOL)isProfile;
 - (void)moveToolbarTo:(PTYSession *)destination;
+
+// Shows or updates the download progress chip in this session's top-right
+// corner. Normally driven by the iTermTmuxSCPFileProgressDidChange
+// notification; exposed so other download producers can drive it directly.
+- (void)showDownloadProgress:(iTermDownloadProgressSnapshot *)snapshot;
 
 #pragma mark - API
 
