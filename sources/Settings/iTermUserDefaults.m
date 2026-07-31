@@ -85,7 +85,7 @@ static NSUserDefaults *iTermPrivateUserDefaults(void) {
         if (gCustomSuiteName) {
             suiteName = [gCustomSuiteName stringByAppendingString:@".private"];
         } else {
-            suiteName = @"com.googlecode.iterm2.private";
+            suiteName = @"com.hirotin.iterm2-hiroki.private";
         }
         privateUserDefaults = [[NSUserDefaults alloc] initWithSuiteName:suiteName];
     });

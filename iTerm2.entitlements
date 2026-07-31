@@ -8,7 +8,7 @@
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(TeamIdentifierPrefix)com.googlecode.iterm2</string>
+		<string>$(TeamIdentifierPrefix)com.hirotin.iterm2-hiroki</string>
 	</array>
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>

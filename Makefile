@@ -657,3 +657,30 @@ test: force
 	tools/run_tests.expect ModernTests
 
 force:
+
+# --- Hiroki fork -------------------------------------------------------------
+#
+# Builds the customized fork so that it coexists with a stock iTerm2 install.
+# The separation rests on the bundle identifier (com.hirotin.iterm2-hiroki),
+# which is what actually keys NSUserDefaults, Sparkle's own state and
+# LaunchServices; the -suite argument on top of that isolates Application
+# Support, the Python API socket and the daemon sockets.
+#
+# Do NOT use the `install`, `restart` or `backup-old-iterm` targets with this
+# fork: they operate on /Applications/iTerm2.app and would disturb a stock
+# install. Use `make hiroki-install` instead, which writes to its own app name.
+
+HIROKI_SUITE = iterm2-hiroki
+HIROKI_APP = $(APPS)/iTerm2 Hiroki.app
+
+hiroki:
+	cp plists/hiroki-iTerm2.plist plists/iTerm2.plist
+	xcodebuild -scheme iTerm2 -configuration Development -destination 'platform=macOS' -skipPackagePluginValidation $(SIGNING_FLAGS) $(ARCH_FLAGS) SYMROOT="$(BUILD_DIR)" && \
+	chmod -R go+rX $(BUILD_DIR)/Development
+
+hiroki-run: hiroki
+	"$(BUILD_DIR)/Development/iTerm2.app/Contents/MacOS/iTerm2" -suite $(HIROKI_SUITE)
+
+hiroki-install: hiroki
+	rm -rf "$(HIROKI_APP)"
+	cp -R "$(BUILD_DIR)/Development/iTerm2.app" "$(HIROKI_APP)"

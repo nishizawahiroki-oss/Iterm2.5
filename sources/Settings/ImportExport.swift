@@ -868,7 +868,7 @@ private struct UserDefaultsImporterExporter {
         if let custom = iTermUserDefaults.customSuiteName() as String?, !custom.isEmpty {
             privateSuite = "\(custom).private"
         } else {
-            privateSuite = "com.googlecode.iterm2.private"
+            privateSuite = "com.hirotin.iterm2-hiroki.private"
         }
         eraseSuite(privateSuite, action: action)
     }

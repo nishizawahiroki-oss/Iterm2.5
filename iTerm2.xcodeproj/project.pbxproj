@@ -22821,7 +22821,7 @@
 					"-force_load",
 					"$(BUILT_PRODUCTS_DIR)/libit2core.a",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.iterm2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hirotin.iterm2-hiroki;
 				PRODUCT_NAME = iTerm2;
 				PROVISIONING_PROFILE_SPECIFIER = "iTerm2 Dev ID Keychain";
 				SDKROOT = macosx;
@@ -24155,7 +24155,7 @@
 					"-force_load",
 					"$(BUILT_PRODUCTS_DIR)/libit2core.a",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.iterm2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hirotin.iterm2-hiroki;
 				PRODUCT_NAME = iTerm2;
 				PROVISIONING_PROFILE_SPECIFIER = "iTerm2 Dev ID Keychain";
 				SDKROOT = macosx;
@@ -26938,7 +26938,7 @@
 					"-force_load",
 					"$(BUILT_PRODUCTS_DIR)/libit2core.a",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.iterm2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hirotin.iterm2-hiroki;
 				PRODUCT_NAME = iTerm2;
 				SDKROOT = macosx;
 				SECTORDER_FLAGS = "";
@@ -27032,7 +27032,7 @@
 					"-force_load",
 					"$(BUILT_PRODUCTS_DIR)/libit2core.a",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.googlecode.iterm2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hirotin.iterm2-hiroki;
 				PRODUCT_NAME = iTerm2;
 				PROVISIONING_PROFILE_SPECIFIER = "iTerm2 Dev ID Keychain";
 				SDKROOT = macosx;
