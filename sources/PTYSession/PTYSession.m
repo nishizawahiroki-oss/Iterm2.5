@@ -973,6 +973,10 @@ typedef NS_ENUM(NSUInteger, PTYSessionTurdType) {
                                                      name:kTmuxFontChanged
                                                    object:nil];
         [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(downloadProgressDidChange:)
+                                                     name:[iTermDownloadProgressSnapshot progressDidChangeNotificationName]
+                                                   object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(terminalFileShouldStop:)
                                                      name:kTerminalFileShouldStopNotification
                                                    object:nil];
@@ -19800,6 +19804,43 @@ static const NSTimeInterval PTYSessionFocusReportBellSquelchTimeIntervalThreshol
     }
     [_view hideUploadIndicator];
 }
+
+#pragma mark - Download progress HUD
+
+// Handles iTermTmuxSCPFileProgressDidChange. The notification's object is the
+// transfer (a TransferrableFile subclass); its userInfo carries the guid of the
+// session that started it, because TransferrableFile has no back-pointer to a
+// session and every session in the app receives this notification.
+//
+// The transfer's fields are read through iTermDownloadProgressSnapshot rather
+// than by messaging a concrete type, so this file has no build-time dependency
+// on any particular download implementation.
+- (void)downloadProgressDidChange:(NSNotification *)notification {
+    NSString *guid = notification.userInfo[[iTermDownloadProgressSnapshot sessionGUIDUserInfoKey]];
+    if (![guid isKindOfClass:[NSString class]] || ![guid isEqualToString:self.guid]) {
+        // Not ours. Sessions other than the one that started the transfer must
+        // not show the chip.
+        return;
+    }
+    NSObject *reporter = notification.object;
+    if (![reporter isKindOfClass:[NSObject class]]) {
+        DLog(@"Download progress notification has no usable object");
+        return;
+    }
+    iTermDownloadProgressSnapshot *snapshot = [iTermDownloadProgressSnapshot snapshotFromReporter:reporter];
+    if (!snapshot) {
+        DLog(@"Could not build a download progress snapshot from %@", reporter);
+        return;
+    }
+    [self showDownloadProgress:snapshot];
+}
+
+- (void)showDownloadProgress:(iTermDownloadProgressSnapshot *)snapshot {
+    DLog(@"showDownloadProgress:%@ for session %@", snapshot, self.guid);
+    [_view showDownloadProgress:snapshot];
+}
+
+#pragma mark - File transfer
 
 - (TransferrableFile *)uploadFile:(NSString *)localPath toPath:(SCPPath *)destinationPath completion:(void (^)(BOOL success, NSString *error))completion {
     DLog(@"uploadFile:%@ toPath:%@ with completion", localPath, destinationPath.path);

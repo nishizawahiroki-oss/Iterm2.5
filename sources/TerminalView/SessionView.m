@@ -158,6 +158,10 @@ NSString *const SessionViewWasSelectedForInspectionNotification = @"SessionViewW
     iTermScrollerBackgroundColorView *_legacyScrollerBackgroundView;
     iTermUnobtrusiveMessage *_unobtrusiveMessage;
     iTermUploadIndicator *_uploadIndicator;
+    iTermDownloadProgressIndicator *_downloadProgressIndicator;
+    // Bumped whenever the download chip's auto-hide should be cancelled, so a
+    // scheduled hide that has been superseded by a new transfer is a no-op.
+    NSInteger _downloadProgressHideGeneration;
     iTermStatusBarFilterComponent *_temporaryFilterComponent;
     iTermCursorSmearView *_smearView;
     NSInteger _contentViewIndex;  // for metal or legacy view - whatever draws terminal content goes at this index.
@@ -1299,6 +1303,7 @@ NSString *const SessionViewWasSelectedForInspectionNotification = @"SessionViewW
         [self updateMetalViewFrame];
     }
     [self updateUploadIndicatorFrame];
+    [self updateDownloadProgressIndicatorFrame];
     [self updateSessionNoteFrame];
     [self updateCodeReviewPromptOverlayFrame];
     [self updateDiffWaitingPromptOverlayFrame];
@@ -1328,6 +1333,46 @@ NSString *const SessionViewWasSelectedForInspectionNotification = @"SessionViewW
     frame.origin.x = 20;
     frame.origin.y = self.bounds.size.height - frame.size.height - 20;
     _uploadIndicator.frame = frame;
+}
+
+// Anchors the download chip to the top-right of the terminal content. SessionView
+// is not flipped, so the top edge is at NSHeight(self.bounds).
+//
+// Four things eat into that corner:
+//   * the per-pane title strip and the toolbar, which each reserve a band at the
+//     very top of the SessionView (same reasoning as -showNextAnnouncement),
+//   * the inline progress bar, when it is visible, which sits directly below
+//     them (see -updateLayout),
+//   * the right gutter panels, whose width is actualPanelReservation,
+//   * iTermIndicatorsHelper's icon strip (broadcast input, coprocess, alerts, …),
+//     which is packed right-to-left from the top-right of the text view.
+//
+// The icon strip is drawn, not composed of views, so we cannot lay out around
+// it. We drop below it by one indicator height plus the same top margin the
+// helper uses (see -[iTermIndicatorsHelper iterateAllTopRightIndicatorsInFrame:block:]).
+// Dropping below is preferable to shifting left by numberOfVisibleIndicators
+// because indicators come and go constantly — a horizontal offset would make
+// the chip skate sideways mid-transfer, whereas the vertical offset is constant.
+- (void)updateDownloadProgressIndicatorFrame {
+    if (!_downloadProgressIndicator) {
+        return;
+    }
+    // Default value of iTermIndicatorsHelper's indicatorSize.
+    const CGFloat indicatorSize = 26;
+    const CGFloat indicatorTopMargin = MAX(5, [iTermPreferences topBottomMargins]);
+    CGFloat topInset = ([self toolbarReservedHeight] +
+                        [self titleReservedHeight] +
+                        indicatorSize +
+                        indicatorTopMargin);
+    if (_progressBar && !_progressBar.isHidden) {
+        topInset += _progressBar.desiredHeight;
+    }
+    const CGFloat rightInset = self.actualPanelReservation + 8;
+
+    NSRect frame = _downloadProgressIndicator.frame;
+    frame.origin.x = MAX(0, NSWidth(self.bounds) - NSWidth(frame) - rightInset);
+    frame.origin.y = MAX(0, NSHeight(self.bounds) - NSHeight(frame) - topInset);
+    _downloadProgressIndicator.frame = frame;
 }
 
 - (NSArray<NSValue *> *)framesForURLPreviewWithPadding:(NSSize)padding {
@@ -2944,6 +2989,71 @@ extendResultsAcrossSoftBoundaries:(BOOL)extendResultsAcrossSoftBoundaries {
     }
     iTermUploadIndicator *indicator = _uploadIndicator;
     _uploadIndicator = nil;
+    [indicator animateOutWithCompletion:^{}];
+}
+
+- (void)showDownloadProgress:(iTermDownloadProgressSnapshot *)snapshot {
+    if (![iTermAdvancedSettingsModel showDownloadProgressHUD]) {
+        DLog(@"Download progress HUD is disabled");
+        return;
+    }
+    DLog(@"showDownloadProgress:%@", snapshot);
+    // Any update supersedes a pending auto-hide.
+    _downloadProgressHideGeneration += 1;
+    __weak __typeof(self) weakSelf = self;
+
+    if (!_downloadProgressIndicator) {
+        if (snapshot.isTerminal) {
+            // The transfer is already over and we never showed anything, so
+            // there is nothing worth animating in.
+            DLog(@"Ignoring terminal snapshot because there is no indicator");
+            return;
+        }
+        _downloadProgressIndicator = [[iTermDownloadProgressIndicator alloc] initWithFrame:NSZeroRect];
+        // Belt and braces: the frame is recomputed in -updateLayout, but this
+        // keeps the chip pinned to the top-right if we ever miss a layout pass.
+        _downloadProgressIndicator.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
+        _downloadProgressIndicator.layoutDidInvalidate = ^{
+            [weakSelf updateDownloadProgressIndicatorFrame];
+        };
+        // -addSubview: is unavailable on SessionView so that overlays cannot
+        // land above the find bar.
+        [self addSubviewBelowFindView:_downloadProgressIndicator];
+        [_downloadProgressIndicator updateWithSnapshot:snapshot];
+        [self updateDownloadProgressIndicatorFrame];
+        [_downloadProgressIndicator animateIn:self];
+    } else {
+        [_downloadProgressIndicator updateWithSnapshot:snapshot];
+        [self updateDownloadProgressIndicatorFrame];
+    }
+
+    if (_downloadProgressIndicator.hasActiveTransfers) {
+        return;
+    }
+    // Everything finished. Let the final state linger long enough to read, but
+    // bail out if another transfer arrives in the meantime.
+    const NSInteger generation = _downloadProgressHideGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        SessionView *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_downloadProgressHideGeneration != generation) {
+            return;
+        }
+        [strongSelf hideDownloadProgressIndicator];
+    });
+}
+
+- (void)hideDownloadProgressIndicator {
+    if (!_downloadProgressIndicator) {
+        return;
+    }
+    DLog(@"hideDownloadProgressIndicator");
+    _downloadProgressHideGeneration += 1;
+    iTermDownloadProgressIndicator *indicator = _downloadProgressIndicator;
+    _downloadProgressIndicator = nil;
+    // The chip is animating off-screen now, so a late layout callback must not
+    // yank it back into place.
+    indicator.layoutDidInvalidate = nil;
     [indicator animateOutWithCompletion:^{}];
 }
 
