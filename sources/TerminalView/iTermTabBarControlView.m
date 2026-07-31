@@ -359,6 +359,10 @@ typedef NS_ENUM(NSInteger, iTermTabBarFlashState) {
 
 - (void)advancedSettingsDidChange:(NSNotification *)notification {
     [self syncTabProgressBars];
+    // Many advanced settings reach the tab styles through
+    // -tabView:valueOfOption: and are only consulted while drawing, so a repaint
+    // is what makes a change to one of them visible without restarting.
+    [self setNeedsDisplay:YES];
 }
 
 - (void)setFlashState:(iTermTabBarFlashState)flashState {

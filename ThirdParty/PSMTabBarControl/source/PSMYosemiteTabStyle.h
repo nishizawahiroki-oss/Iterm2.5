@@ -90,6 +90,12 @@ int DebugLogImpl(const char *file, int line, const char *function, NSString* val
                          attached:(BOOL)attached
                          position:(PSMTabPosition)position;
 
+// Strokes the neon “you are here” ring for the selected tab, entirely inside
+// `rect`. Does nothing unless the delegate provides a color for
+// PSMTabBarControlOptionNeonSelectedTabOutlineColor. Pass 0 for `radius` for a
+// square-cornered tab.
+- (void)drawNeonOutlineInRect:(NSRect)rect cornerRadius:(CGFloat)radius;
+
 @end
 
 @interface PSMTabBarCell(PSMYosemiteTabStyle)

@@ -692,7 +692,11 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
             for i in 0..<(sorted.count - 1) {
                 drawDivider(betweenCell: sorted[i], andCell: sorted[i + 1])
             }
-            if let selectedCell = drawableCells.first, selectedCell.state == .on {
+            // The selected cell was moved to the end above so it draws over its
+            // neighbors, so search from the back. This used to look at
+            // `drawableCells.first`, which meant post-hoc decorations were
+            // silently skipped whenever there was more than one tab.
+            if let selectedCell = drawableCells.last(where: { $0.state == .on }) {
                 selectedCell.drawPostHocDecorations(onSelectedCell: selectedCell, tabBarControl: bar)
             }
         }
@@ -1087,6 +1091,72 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
     
     @objc func drawPostHocDecorations(onSelectedCell cell: PSMTabBarCell,
                                       tabBarControl bar: PSMTabBarControl) {
+        // The ring goes on the visible pill, not on the whole cell frame, and it
+        // is drawn here rather than in drawCellOutline(path:rect:radius:) for two
+        // reasons: this runs after the tab color tint and the label, so nothing
+        // paints over the ring; and PSMTahoeDarkTabStyle overrides drawCellOutline
+        // to blit nine-patch images, so a change there would not reach dark mode.
+        drawNeonOutline(inRect: backgroundRect(for: cell.frame),
+                        cornerRadius: max(0, barRadius - 2.5))
+    }
+
+    // MARK: - Neon selected-tab outline
+
+    private var neonOutlineColor: NSColor? {
+        guard let tabBar else {
+            return nil
+        }
+        return tabBar.delegate?.tabView?(
+            tabBar,
+            valueOfOption: PSMTabBarControlOptionKey.neonSelectedTabOutlineColor) as? NSColor
+    }
+
+    private var neonOutlineWidth: CGFloat {
+        guard let tabBar,
+              let number = tabBar.delegate?.tabView?(
+                tabBar,
+                valueOfOption: PSMTabBarControlOptionKey.neonSelectedTabOutlineWidth) as? NSNumber else {
+            return 2
+        }
+        return min(max(CGFloat(number.doubleValue), 0.5), 4)
+    }
+
+    // Returns a rounded rect inset by `inset` on every side, with its corner
+    // radius reduced to match so it stays concentric with the outer one.
+    private static func neonPath(rect: NSRect, radius: CGFloat, inset: CGFloat) -> NSBezierPath {
+        let insetRadius = max(0, radius - inset)
+        return NSBezierPath(roundedRect: rect.insetBy(dx: inset, dy: inset),
+                            xRadius: insetRadius,
+                            yRadius: insetRadius)
+    }
+
+    func drawNeonOutline(inRect rect: NSRect, cornerRadius radius: CGFloat) {
+        guard let color = neonOutlineColor else {
+            return
+        }
+        let width = neonOutlineWidth
+        guard rect.width > width * 4, rect.height > width * 4 else {
+            DLog("Neon outline: \(rect) is too small for width \(width)")
+            return
+        }
+        // Match every other decoration: dim when this is not the frontmost window.
+        let alpha: CGFloat = windowIsMainAndAppIsActive ? 1.0 : 0.5
+        DLog("Draw neon outline in \(rect) radius \(radius) width \(width) alpha \(alpha)")
+
+        // Everything is drawn inside `rect`. drawTabBar clips the whole bar to a
+        // rounded pill, so a true outward glow would simply be clipped away. The
+        // glow is therefore a wide, faint stroke whose outer edge sits on the
+        // pill's edge, with the crisp ring stroked over its outer half.
+        let glowWidth = width * 2
+        let glow = Self.neonPath(rect: rect, radius: radius, inset: glowWidth / 2)
+        color.withAlphaComponent(0.28 * alpha).set()
+        glow.lineWidth = glowWidth
+        glow.stroke()
+
+        let ring = Self.neonPath(rect: rect, radius: radius, inset: width / 2)
+        color.withAlphaComponent(alpha).set()
+        ring.lineWidth = width
+        ring.stroke()
     }
 
     // MARK: - Private Helper Methods
