@@ -85,6 +85,8 @@ PSMTabBarControlOptionKey PSMTabBarControlOptionTextColor = @"PSMTabBarControlOp
 PSMTabBarControlOptionKey PSMTabBarControlOptionLightModeInactiveTabDarkness = @" PSMTabBarControlOptionLightModeInactiveTabDarkness";
 PSMTabBarControlOptionKey PSMTabBarControlOptionDarkModeInactiveTabDarkness = @" PSMTabBarControlOptionDarkModeInactiveTabDarkness";
 PSMTabBarControlOptionKey PSMTabBarControlOptionPUAFontProvider = @"PSMTabBarControlOptionPUAFontProvider";
+PSMTabBarControlOptionKey PSMTabBarControlOptionNeonSelectedTabOutlineColor = @"PSMTabBarControlOptionNeonSelectedTabOutlineColor";
+PSMTabBarControlOptionKey PSMTabBarControlOptionNeonSelectedTabOutlineWidth = @"PSMTabBarControlOptionNeonSelectedTabOutlineWidth";
 
 @interface PSMToolTip: NSObject
 @property (nonatomic, readonly) NSRect rect;

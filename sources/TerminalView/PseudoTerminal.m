@@ -8315,6 +8315,14 @@ static CGFloat iTermDimmingAmount(PSMTabBarControl *tabView) {
         } else {
             return @(alpha);
         }
+    } else if ([option isEqualToString:PSMTabBarControlOptionNeonSelectedTabOutlineColor]) {
+        if (![iTermAdvancedSettingsModel neonSelectedTabOutline]) {
+            // Returning nil is how the tab styles learn the feature is off.
+            return nil;
+        }
+        return [NSColor colorFromHexString:[iTermAdvancedSettingsModel neonSelectedTabOutlineColor]];
+    } else if ([option isEqualToString:PSMTabBarControlOptionNeonSelectedTabOutlineWidth]) {
+        return @([iTermAdvancedSettingsModel neonSelectedTabOutlineWidth]);
     } else if ([option isEqualToString:PSMTabBarControlOptionDimmingAmount]) {
         return @(iTermDimmingAmount(tabView));
     } else if ([option isEqualToString:PSMTabBarControlOptionMinimalStyleTreatLeftInsetAsPartOfFirstTab]) {

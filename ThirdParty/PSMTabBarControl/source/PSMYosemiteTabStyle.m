@@ -842,6 +842,73 @@
     }] != NSNotFound;
 }
 
+#pragma mark - Neon selected-tab outline
+
+- (NSColor *)neonOutlineColor {
+    PSMTabBarControl *bar = self.tabBar;
+    if (!bar) {
+        return nil;
+    }
+    id value = [bar.delegate tabView:bar valueOfOption:PSMTabBarControlOptionNeonSelectedTabOutlineColor];
+    if (![value isKindOfClass:[NSColor class]]) {
+        return nil;
+    }
+    return value;
+}
+
+- (CGFloat)neonOutlineWidth {
+    PSMTabBarControl *bar = self.tabBar;
+    NSNumber *number = [bar.delegate tabView:bar valueOfOption:PSMTabBarControlOptionNeonSelectedTabOutlineWidth];
+    if (!number) {
+        return 2;
+    }
+    return MIN(MAX(number.doubleValue, 0.5), 4);
+}
+
+// Returns a rounded rect inset by `inset` on every side, with its corner radius
+// reduced to match so the inset path stays concentric with the outer one.
+static NSBezierPath *PSMNeonOutlinePath(NSRect rect, CGFloat radius, CGFloat inset) {
+    const CGFloat insetRadius = MAX(0, radius - inset);
+    return [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, inset, inset)
+                                           xRadius:insetRadius
+                                           yRadius:insetRadius];
+}
+
+- (void)drawNeonOutlineInRect:(NSRect)rect cornerRadius:(CGFloat)radius {
+    NSColor *color = [self neonOutlineColor];
+    if (!color) {
+        return;
+    }
+    const CGFloat width = [self neonOutlineWidth];
+    if (NSWidth(rect) <= width * 4 || NSHeight(rect) <= width * 4) {
+        DLog(@"Neon outline: rect %@ is too small for width %@", NSStringFromRect(rect), @(width));
+        return;
+    }
+    // Match every other decoration: dim when this is not the frontmost window.
+    const CGFloat alpha = self.windowIsMainAndAppIsActive ? 1.0 : 0.5;
+    DLog(@"Draw neon outline in %@ radius %@ width %@ alpha %@",
+         NSStringFromRect(rect), @(radius), @(width), @(alpha));
+
+    // Everything is drawn inside `rect`. A true outward glow is not possible:
+    // cells are flush with their neighbors (and in the Tahoe style the whole bar
+    // is clipped to a rounded pill), so anything painted outside the tab's own
+    // area is either overdrawn by the next cell or clipped away. Instead the glow
+    // is a wide, faint stroke whose outer edge sits on the tab's edge, with the
+    // crisp ring stroked on top of its outer half.
+    const CGFloat glowWidth = width * 2;
+    NSBezierPath *glow = PSMNeonOutlinePath(rect, radius, glowWidth / 2);
+    [[color colorWithAlphaComponent:0.28 * alpha] set];
+    glow.lineWidth = glowWidth;
+    [glow stroke];
+
+    NSBezierPath *ring = PSMNeonOutlinePath(rect, radius, width / 2);
+    [[color colorWithAlphaComponent:alpha] set];
+    ring.lineWidth = width;
+    [ring stroke];
+}
+
+#pragma mark - Post-hoc decorations
+
 - (void)drawPostHocDecorationsOnSelectedCell:(PSMTabBarCell *)cell
                                tabBarControl:(PSMTabBarControl *)bar {
     if (self.anyTabHasColor) {
@@ -876,6 +943,11 @@
         [path setLineWidth:width];
         [path stroke];
     }
+    // Drawn last, and unconditionally: the whole point of the neon ring is to
+    // mark the active tab even when no tab has a color, and when there are
+    // colored tabs it should win over the colored-tab outline drawn above,
+    // which occupies the same few points at the edge.
+    [self drawNeonOutlineInRect:cell.frame cornerRadius:0];
 }
 
 const void *PSMTabStyleLightColorKey = "light";

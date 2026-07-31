@@ -636,6 +636,15 @@ UI Improvements:
 - Cleaner glass material on the jobs popover.
 - Scroll command marks to top (instead of
   centering) on Next/Previous Mark.
+- The selected tab can be surrounded with a
+  bright neon ring so it is easy to find when
+  many tabs are open. It is off by default;
+  turn on the advanced setting “Surround the
+  selected tab with a bright neon outline?”.
+  Two more advanced settings control its color
+  (a P3 fluorescent green by default) and its
+  width. It works in every theme, including
+  Minimal and the macOS 26 tab style.
 
 Input and Accessibility:
 - VoiceOver now announces terminal output and

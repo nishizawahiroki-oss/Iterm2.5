@@ -273,20 +273,23 @@ static CGFloat PSMWeightedAverage(CGFloat l, CGFloat u, CGFloat w) {
 
 - (void)drawPostHocDecorationsOnSelectedCell:(PSMTabBarCell *)cell
                                tabBarControl:(PSMTabBarControl *)bar {
+    const BOOL isHorizontal = bar.orientation == PSMTabBarHorizontalOrientation;
+    NSRect neonFrame = cell.frame;
+    if (isHorizontal &&
+        bar.cells.firstObject == cell &&
+        self.treatLeftInsetAsPartOfFirstTab) {
+        neonFrame = NSMakeRect(0, 0, NSMaxX(neonFrame), NSHeight(neonFrame));
+    }
     if (self.anyTabHasColor) {
         const BOOL tabColorIsDark = ([self tabColorBrightness:cell] < 0.);
-        NSRect containingFrame = cell.frame;
-        const BOOL isHorizontal = bar.orientation == PSMTabBarHorizontalOrientation;
+        NSRect containingFrame = neonFrame;
         if (isHorizontal) {
-            if (bar.cells.firstObject == cell && self.treatLeftInsetAsPartOfFirstTab) {
-                containingFrame = NSMakeRect(0, 0, NSMaxX(containingFrame), NSHeight(containingFrame));
-            }
             containingFrame.origin.x += 0.5;
             containingFrame.size.width -= 0.5;
         }
         NSRect rect = NSInsetRect(containingFrame, 0, 0);
         NSBezierPath *path;
-        
+
         NSColor *outerColor;
         NSColor *innerColor;
         const BOOL keyMainAndActive = self.windowIsMainAndAppIsActive;
@@ -317,6 +320,10 @@ static CGFloat PSMWeightedAverage(CGFloat l, CGFloat u, CGFloat w) {
         [path setLineWidth:2];
         [path stroke];
     }
+    // Minimal replaces the inherited outline with a top underline, so the neon
+    // ring has to be requested explicitly here. It goes last so it sits over the
+    // underline above.
+    [self drawNeonOutlineInRect:neonFrame cornerRadius:0];
 }
 
 - (NSColor *)outlineColor {
