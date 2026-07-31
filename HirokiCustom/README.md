@@ -28,3 +28,48 @@ absolute remote path and then hands host + path to this script, which:
 Run it by hand the same way iTerm2 does:
 
     HirokiCustom/scripts/it2scp-fetch.sh --host myserver --remote /data/run/out.log
+
+## tmux.conf
+
+The tmux half of `feat/tmux-scrollback`. Symlink it to `~/.tmux.conf`. The
+headline choices are a 200k-line `history-limit` and `mouse off`, the latter so
+wheel events reach iTerm2 and scroll iTerm2’s own history rather than being
+captured by tmux copy mode. Every option carries a comment explaining its
+trade-off.
+
+The app-side half is four advanced settings (Settings > Advanced, search
+“scroll”), all defaulting to off:
+
+- Copy the alternate screen into history when a full-screen app exits
+- Save lines that scroll out of a scroll region that isn’t at the top of the
+  screen
+- Save lines removed by “delete line” at the top of the scroll region
+- Keep the scroll position when typing while a full-screen app is running
+
+### How iTerm2’s native tmux integration relates
+
+`tmux -CC` (Shell > tmux > ...) is a different mechanism and it already solves
+most of this — for tmux specifically:
+
+- Each tmux pane becomes a real `PTYSession` with a real `LineBuffer`, so pane
+  output goes into iTerm2’s own scrollback rather than into a shared screen
+  that tmux repaints. Region scrolling and delete-line redraws never happen,
+  because tmux is not drawing a composite screen at all.
+- At attach time `TmuxWindowOpener` imports tmux’s existing scrollback with
+  `capture-pane -peqJN -t %<pane> -S -<maxHistory>` (and again with `-a` for
+  the alternate screen), so history that predates the attach is pulled in
+  too. See `-[TmuxWindowOpener dictForRequestHistoryForWindowPane:alt:]`.
+- Because each pane is a separate session, splits are real iTerm2 splits and
+  the mouse wheel scrolls the pane you point at.
+
+What `-CC` does *not* solve is the case this branch is about: a TUI running
+*inside* a pane. A coding agent that takes over the alternate screen inside a
+`tmux -CC` pane is still repainting a screen, and when it exits that screenful
+is still discarded — the pane just happens to be backed by a real
+`LineBuffer`. So the “copy the alternate screen into history when a full-screen
+app exits” setting is worth turning on whether or not you use `-CC`.
+
+Rule of thumb: use `tmux -CC` when you want tmux’s windows and splits to be
+iTerm2’s windows and splits; use plain `tmux` plus `HirokiCustom/tmux.conf`
+plus the advanced settings when you want tmux’s own multiplexing (detach,
+remote sessions) and still want the output kept.

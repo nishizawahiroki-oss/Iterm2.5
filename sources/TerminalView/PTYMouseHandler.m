@@ -1489,6 +1489,13 @@ static double EuclideanDistance(NSPoint p1, NSPoint p2) {
         DLog(@"Not in alt screen");
         return NO;
     }
+    if ([iTermAdvancedSettingsModel preserveScrollPositionInAlternateScreen]) {
+        // Don’t synthesize arrow keys. Returning NO lets -[PTYTextView scrollWheel:] fall through
+        // to super, which scrolls iTerm2’s own history. Apps that turned on mouse reporting are
+        // unaffected: that case is handled below and would have returned NO anyway.
+        DLog(@"Preserving scroll position in alternate screen so the wheel scrolls history");
+        return NO;
+    }
     if (![self.mouseDelegate mouseHandlerCanWriteToTTY:self]) {
         DLog(@"TTY is not writable");
         return NO;

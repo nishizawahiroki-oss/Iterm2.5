@@ -3952,8 +3952,10 @@ webViewConfiguration:(WKWebViewConfiguration *)webViewConfiguration
             // beautiful here, but in that case we want to turn off the bell and scroll to the
             // bottom.
             [self setBell:NO];
-            PTYScroller *verticalScroller = [_view.scrollview ptyVerticalScroller];
-            [verticalScroller setUserScroll:NO];
+            if ([self shouldScrollToBottomOnKeystroke]) {
+                PTYScroller *verticalScroller = [_view.scrollview ptyVerticalScroller];
+                [verticalScroller setUserScroll:NO];
+            }
         }
         NSData *data = [self dataForInputString:string usingEncoding:encoding];
         if (_conductor.queueWrites) {
@@ -4173,8 +4175,26 @@ webViewConfiguration:(WKWebViewConfiguration *)webViewConfiguration
 // write path stay in sync.
 - (void)didSendKeystrokeToTmuxClient {
     [self setBell:NO];
+    if (![self shouldScrollToBottomOnKeystroke]) {
+        return;
+    }
     PTYScroller *ptys = (PTYScroller *)[_view.scrollview verticalScroller];
     [ptys setUserScroll:NO];
+}
+
+// Typing normally snaps the view back to the bottom. When the user has turned on
+// preserveScrollPositionInAlternateScreen and a full-screen app is running, leave them where they
+// scrolled to instead. Outside the alternate screen the stock behavior is kept, because scrolling
+// to the bottom when you type at a shell prompt is almost always what you want.
+- (BOOL)shouldScrollToBottomOnKeystroke {
+    if (![iTermAdvancedSettingsModel preserveScrollPositionInAlternateScreen]) {
+        return YES;
+    }
+    if (!_screen.showingAlternateScreen) {
+        return YES;
+    }
+    DLog(@"Preserving scroll position in alternate screen instead of scrolling to bottom");
+    return NO;
 }
 
 - (void)writeTask:(NSString *)string
