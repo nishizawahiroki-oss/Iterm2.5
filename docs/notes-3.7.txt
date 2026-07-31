@@ -2350,3 +2350,12 @@ Bug Fixes:
   reprocessed to build each request, so the
   per-message work stays small no matter how
   long the conversation gets.
+- New advanced setting to download a file over
+  scp by ⌘-clicking its name in an ssh session.
+  The clicked text is resolved against that
+  line’s remote working directory, so relative
+  names work anywhere in scrollback, and the
+  transfer runs detached in a local tmux
+  session named “it2scp” while iTerm2 reports
+  its progress. Off by default; see the
+  “SSH Integration” advanced settings.

@@ -14723,6 +14723,15 @@ typedef NS_ENUM(NSUInteger, PTYSessionTmuxReport) {
         return;
     }
 
+    if ([iTermAdvancedSettingsModel tmuxSCPQuickDownloadEnabled]) {
+        DLog(@"Download %@ with it2scp-fetch.sh", path);
+        NSString *destinationRoot = [iTermTmuxSCPFile destinationRootFromAdvancedSettings];
+        iTermTmuxSCPFile *tmuxFile = [[[iTermTmuxSCPFile alloc] initWithPath:path
+                                                             destinationRoot:destinationRoot] autorelease];
+        [tmuxFile download];
+        return;
+    }
+
     SCPFile *file = [[[SCPFile alloc] init] autorelease];
     file.path = path;
     [file download];
