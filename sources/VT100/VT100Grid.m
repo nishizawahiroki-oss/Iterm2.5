@@ -9,6 +9,7 @@
 #import "VT100Grid.h"
 
 #import "DebugLogging.h"
+#import "iTermAdvancedSettingsModel.h"
 #import "iTermEncoderAdapter.h"
 #import "iTermExternalAttributeIndex.h"
 #import "iTermMetadata.h"
@@ -814,14 +815,30 @@ makeCursorLineSoft:(BOOL)makeCursorLineSoft {
 
         int numLinesDropped = 0;
         // Not scrolling the whole screen.
-        if (scrollTop == 0 && useScrollbackWithRegion && ![self haveColumnScrollRegion]) {
-            // A line is being scrolled off the top of the screen so add it to
+        //
+        // Normally a line is only saved when it is leaving the screen entirely, i.e. the scrolling
+        // region is anchored to the top. When the user opts in with
+        // saveScrollbackFromScrollRegionsNotAtTopOfScreen we also save the top line of a region
+        // that starts lower down (a program with a header line, or a tmux pane that isn’t the
+        // topmost one). A column scroll region is still never saved: a linear history has no way to
+        // represent left/right margins.
+        const BOOL topAnchored = (scrollTop == 0);
+        // The setting is read only when the region isn’t top-anchored, so the common case doesn’t
+        // pay for it.
+        const BOOL shouldSaveLine =
+            ((topAnchored ||
+              [iTermAdvancedSettingsModel saveScrollbackFromScrollRegionsNotAtTopOfScreen]) &&
+             useScrollbackWithRegion &&
+             ![self haveColumnScrollRegion]);
+        if (shouldSaveLine) {
+            // A line is being scrolled off the top of the region so add it to
             // the scrollback buffer.
             if (sentToLineBuffer) {
                 *sentToLineBuffer = YES;
             }
-            numLinesDropped = [self appendLineToLineBuffer:lineBuffer
-                                       unlimitedScrollback:unlimitedScrollback];
+            numLinesDropped = [self appendLineNumber:scrollTop
+                                        toLineBuffer:lineBuffer
+                                 unlimitedScrollback:unlimitedScrollback];
         } else {
             if (sentToLineBuffer) {
                 *sentToLineBuffer = NO;
@@ -2863,17 +2880,29 @@ static const screen_char_t *VT100GridDefaultLine(VT100Grid *self, int width) {
 // Returns number of lines dropped from line buffer because it exceeded its size (always 0 or 1).
 - (int)appendLineToLineBuffer:(LineBuffer *)lineBuffer
           unlimitedScrollback:(BOOL)unlimitedScrollback {
+    return [self appendLineNumber:0
+                     toLineBuffer:lineBuffer
+              unlimitedScrollback:unlimitedScrollback];
+}
+
+// Returns number of lines dropped from line buffer because it exceeded its size (always 0 or 1).
+- (int)appendLineNumber:(int)lineNumber
+           toLineBuffer:(LineBuffer *)lineBuffer
+    unlimitedScrollback:(BOOL)unlimitedScrollback {
     if (!lineBuffer) {
         return 0;
     }
-    const screen_char_t *line = [self immutableScreenCharsAtLineNumber:0];
+    if (lineNumber < 0 || lineNumber >= size_.height) {
+        return 0;
+    }
+    const screen_char_t *line = [self immutableScreenCharsAtLineNumber:lineNumber];
     int len = [self lengthOfLine:line];
     int continuationMark = line[size_.width].code;
     if (continuationMark == EOL_DWC && len == size_.width) {
         --len;
     }
 
-    VT100LineInfo *lineInfo = [self lineInfoAtLineNumber:0];
+    VT100LineInfo *lineInfo = [self lineInfoAtLineNumber:lineNumber];
 
     // For DWL/DHL lines, stamp the lineAttribute onto every character's
     // external attribute. This preserves the double-width/height flag

@@ -2350,3 +2350,26 @@ Bug Fixes:
   reprocessed to build each request, so the
   per-message work stays small no matter how
   long the conversation gets.
+- Added four advanced settings, all off by
+  default, for keeping the output of
+  full-screen programs (coding agents, pagers,
+  TUIs, tmux) in scrollback. “Copy the
+  alternate screen into history when a
+  full-screen app exits” appends the last
+  screenful a program painted to history when
+  it returns to the normal screen. “Save lines
+  that scroll out of a scroll region that
+  isn’t at the top of the screen” keeps lines
+  that used to be discarded when an app scrolls
+  a region below the first line, such as a
+  program with a header or a tmux pane that
+  isn’t topmost. “Save lines removed by
+  ‘delete line’ at the top of the scroll
+  region” treats a delete-line at the top of
+  the scrolling region as a scroll and saves
+  what it removed. “Keep the scroll position
+  when typing while a full-screen app is
+  running” stops the mouse wheel from being
+  turned into arrow keys and stops typing from
+  snapping the view back to the bottom while a
+  full-screen app is showing.

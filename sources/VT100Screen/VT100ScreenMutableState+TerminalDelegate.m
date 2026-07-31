@@ -1344,13 +1344,48 @@ typedef struct {
     BOOL cursorInScrollRegion = VT100GridCoordInRect(self.currentGrid.cursor, scrollRegionRect);
     if (cursorInScrollRegion) {
         DLog(@"In scroll region");
-        [self.currentGrid scrollRect:VT100GridRectMake(self.currentGrid.leftMargin,
-                                                       self.currentGrid.cursorY,
-                                                       self.currentGrid.rightMargin - self.currentGrid.leftMargin + 1,
-                                                       self.currentGrid.bottomMargin - self.currentGrid.cursorY + 1)
-                              downBy:-n
-                           softBreak:NO];
+        if ([iTermAdvancedSettingsModel saveLinesDeletedAtTopOfScrollRegionToScrollback] &&
+            self.currentGrid.cursorY == self.currentGrid.topMargin) {
+            // Deleting lines at the very top of the scrolling region is how some programs — tmux
+            // redrawing a split pane, for one — say “this region scrolled”. Route it through
+            // -scrollUpIntoLineBuffer: so the removed lines land in history. Note that this is the
+            // only way to get them there: the line buffer and the grid must be updated together or
+            // absolute line numbers desync, so we cannot simply append and then scroll the rect.
+            // Delete-line anywhere else means “remove this text” and is left alone.
+            DLog(@"Deleting %@ lines at the top of the scroll region; saving to history", @(n));
+            [self deleteLinesByScrollingRegionUp:n];
+        } else {
+            [self.currentGrid scrollRect:VT100GridRectMake(self.currentGrid.leftMargin,
+                                                           self.currentGrid.cursorY,
+                                                           self.currentGrid.rightMargin - self.currentGrid.leftMargin + 1,
+                                                           self.currentGrid.bottomMargin - self.currentGrid.cursorY + 1)
+                                  downBy:-n
+                               softBreak:NO];
+        }
         [self clearTriggerLine];
+    }
+}
+
+// Equivalent to scrolling the scrolling region up by `n`, but unlike -scrollRect:downBy:softBreak:
+// the lines that fall off the top of the region are appended to history (subject to the same gates
+// as any other region scroll: -appendToScrollbackWithStatusBar, the absence of a column scroll
+// region, and — for regions that don't start at the top of the screen —
+// saveScrollbackFromScrollRegionsNotAtTopOfScreen).
+- (void)deleteLinesByScrollingRegionUp:(int)n {
+    LineBuffer *lineBuffer = self.linebuffer;
+    if (self.currentGrid == self.altGrid && !self.saveToScrollbackInAlternateScreen) {
+        lineBuffer = nil;
+    }
+    // Deleting more lines than the region holds just empties it, so there is nothing to save past
+    // that point — without this bound we would append blank lines to history.
+    const int regionHeight = self.currentGrid.bottomMargin - self.currentGrid.topMargin + 1;
+    const int count = MIN(regionHeight, n);
+    for (int i = 0; i < count; i++) {
+        [self incrementOverflowBy:[self.currentGrid scrollUpIntoLineBuffer:lineBuffer
+                                                      unlimitedScrollback:self.unlimitedScrollback
+                                                  useScrollbackWithRegion:self.appendToScrollbackWithStatusBar
+                                                                softBreak:NO
+                                                         sentToLineBuffer:nil]];
     }
 }
 

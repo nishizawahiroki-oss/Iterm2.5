@@ -2286,10 +2286,39 @@ void VT100ScreenEraseCell(screen_char_t *sct,
     } name:@"show alt buffer"];
 }
 
+// Copy whatever the full-screen app left on the alternate grid into history. This must run while
+// currentGrid is still the alt grid, and before -hideOnScreenNotesAndTruncateSpanners, because
+// -scrollScreenIntoHistoryWithLineBuffer: moves lines from the grid into the line buffer one at a
+// time. That keeps absolute line numbers stable (numberOfScrollbackLines grows by exactly as many
+// rows as leave the grid), which is the same thing an app emitting line feeds in the alternate
+// screen already does — that path is on by default via KEY_SCROLLBACK_IN_ALTERNATE_SCREEN. Running
+// it before -hideOnScreenNotesAndTruncateSpanners means marks and annotations that came along with
+// the flushed lines are below the new screen origin and are therefore left in the live interval
+// tree, matching the content that is now in the live line buffer.
+//
+// This is only reachable from -showPrimaryBuffer, which no-ops unless the alt grid is showing, so
+// a transition can never append twice.
+- (void)flushAlternateGridIntoHistoryIfEnabled {
+    if (![iTermAdvancedSettingsModel saveAlternateScreenToScrollbackOnExit]) {
+        return;
+    }
+    if (!self.saveToScrollbackInAlternateScreen) {
+        // The user asked for alternate screen content to stay out of history.
+        return;
+    }
+    if (self.currentGrid != self.altGrid) {
+        return;
+    }
+    DLog(@"Flushing alternate grid into history on return to the primary buffer");
+    RLog(@"flushAlternateGridIntoHistoryIfEnabled");
+    [self scrollScreenIntoHistoryWithLineBuffer:self.linebuffer];
+}
+
 - (void)showPrimaryBuffer {
     if (self.currentGrid != self.altGrid) {
         return;
     }
+    [self flushAlternateGridIntoHistoryIfEnabled];
     const VT100TerminalKeyReportingFlags oldKeyReportingFlags = self.terminalKeyReportingFlags;
     [self.temporaryDoubleBuffer reset];
     [self hideOnScreenNotesAndTruncateSpanners];
