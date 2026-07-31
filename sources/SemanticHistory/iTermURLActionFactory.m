@@ -34,6 +34,12 @@ typedef enum {
     iTermURLActionFactoryPhaseExistingFileRespectingHardNewlines,
     iTermURLActionFactoryPhaseSmartSelectionAction,
     iTermURLActionFactoryPhaseAnyStringSemanticHistory,
+    // Same as iTermURLActionFactoryPhaseSecureCopy but runs before the URL-like
+    // phase, and only when the line belongs to a known-remote host. A bare
+    // filename like “foo.txt” looks enough like a URL that the URL-like phase
+    // swallows it, so the trailing secure-copy phase is unreachable in practice
+    // for exactly the case ⌘-clicking a remote file needs.
+    iTermURLActionFactoryPhaseRemoteSecureCopy,
     iTermURLActionFactoryPhaseURLLike,
     iTermURLActionFactoryPhaseSecureCopy,
     iTermURLActionFactoryPhaseFailed
@@ -194,6 +200,8 @@ static NSMutableArray<iTermURLActionFactory *> *sFactories;
             case iTermURLActionFactoryPhaseExistingFileRespectingHardNewlines:
                 return iTermURLActionFactoryPhaseAnyStringSemanticHistory;
             case iTermURLActionFactoryPhaseAnyStringSemanticHistory:
+                return iTermURLActionFactoryPhaseRemoteSecureCopy;
+            case iTermURLActionFactoryPhaseRemoteSecureCopy:
                 return iTermURLActionFactoryPhaseURLLike;
             case iTermURLActionFactoryPhaseURLLike:
                 return iTermURLActionFactoryPhaseSecureCopy;
@@ -220,6 +228,8 @@ static NSMutableArray<iTermURLActionFactory *> *sFactories;
             case iTermURLActionFactoryPhaseExistingFileRespectingHardNewlines:
                 return iTermURLActionFactoryPhaseAnyStringSemanticHistory;
             case iTermURLActionFactoryPhaseAnyStringSemanticHistory:
+                return iTermURLActionFactoryPhaseRemoteSecureCopy;
+            case iTermURLActionFactoryPhaseRemoteSecureCopy:
                 return iTermURLActionFactoryPhaseURLLike;
             case iTermURLActionFactoryPhaseURLLike:
                 return iTermURLActionFactoryPhaseSecureCopy;
@@ -258,6 +268,9 @@ static NSMutableArray<iTermURLActionFactory *> *sFactories;
             break;
         case iTermURLActionFactoryPhaseAnyStringSemanticHistory:
             [self tryAnyStringSemanticHistory];
+            break;
+        case iTermURLActionFactoryPhaseRemoteSecureCopy:
+            [self tryRemoteSecureCopy];
             break;
         case iTermURLActionFactoryPhaseURLLike:
             [self tryURLLike];
@@ -362,9 +375,33 @@ static NSMutableArray<iTermURLActionFactory *> *sFactories;
     }
 }
 
+- (void)tryRemoteSecureCopy {
+    if (![iTermAdvancedSettingsModel tmuxSCPQuickDownloadEnabled]) {
+        DLog(@"tmux scp quick download is off, so don't try secure copy early");
+        [self fail];
+        return;
+    }
+    // Use localityState rather than -isRemoteHost: when locality is unknown the
+    // latter falls back to a hostname-vs-gethostname() compare, which is fragile,
+    // and guessing wrong here would hijack ⌘-click on the local machine.
+    if (self.remoteHost.localityState != VT100RemoteHostLocalityRemote) {
+        DLog(@"Host %@ is not known to be remote, so don't try secure copy early", self.remoteHost);
+        [self fail];
+        return;
+    }
+    DLog(@"Try secure copy before URL-like because the host is known to be remote");
+    URLAction *action = [self urlActionWithSecureCopy];
+    if (action) {
+        [self completeWithAction:action];
+    } else {
+        [self fail];
+    }
+}
+
 - (void)trySecureCopy {
-    // TODO: We usually don't get here because "foo.txt" looks enough like a URL that we do a DNS
-    // lookup and fail. It'd be nice to fallback to an SCP file path.
+    // We usually don't get here because "foo.txt" looks enough like a URL that we do a DNS
+    // lookup and fail. iTermURLActionFactoryPhaseRemoteSecureCopy runs before the URL-like
+    // phase to work around that, but only for known-remote hosts.
     // See if we can conjure up a secure copy path.
     URLAction *action = [self urlActionWithSecureCopy];
     if (action) {

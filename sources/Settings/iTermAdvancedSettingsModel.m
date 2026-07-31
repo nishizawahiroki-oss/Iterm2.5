@@ -736,6 +736,9 @@ DEFINE_BOOL(tmuxWindowsOpenInBackground, NO, SECTION_TMUX @"Open tmux windows an
 
 DEFINE_STRING(unameCommand, @"uname -s", SECTION_SSH @"Command used to set the `uname` variable.\nThe main use of this is to use in the AI prompt so the language model knows the operating system.");
 DEFINE_STRING(validCharactersInSSHUserNames, @"_-+.", SECTION_SSH @"Valid characters in SSH user names\nAlphanumerics are always valid. This specifies other valid characters.");
+DEFINE_BOOL(tmuxSCPQuickDownloadEnabled, NO, SECTION_SSH @"⌘-click a file name in an ssh session to download it with scp in a detached tmux session?\nWhen enabled, ⌘-clicking a path while shell integration reports a remote host resolves it against that line’s remote working directory and hands it to “it2scp-fetch.sh”, which runs the transfer in a local tmux session named “it2scp” and reports progress. When disabled, ⌘-click behaves as it always has.");
+DEFINE_STRING(tmuxSCPDownloadDestinationRoot, @"~/Downloads/iterm-scp", SECTION_SSH @"Local folder that tmux scp downloads go into.\nA subfolder named for the remote host is created inside it. Only used when the tmux scp quick download setting is enabled.");
+DEFINE_STRING(tmuxSCPFetchScriptPath, @"", SECTION_SSH @"Path to “it2scp-fetch.sh”.\nLeave empty to use the copy inside iTerm2’s application bundle. Only used when the tmux scp quick download setting is enabled.");
 
 #pragma mark Warnings
 
