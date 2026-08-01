@@ -21,6 +21,23 @@ class iTermActivePaneBorderView: NSView {
     @objc var borderWidth: CGFloat = 2.0 {
         didSet {
             updateBorder()
+            updatePath()
+        }
+    }
+
+    // Radius of the glow drawn around the stroke, in points. Zero draws a plain
+    // stroke, which is the stock appearance.
+    //
+    // The glow is a layer shadow tinted with the border color, so it spreads
+    // both inward and outward from the stroke. The outward half is clipped
+    // wherever the pane meets the window edge, so the path is inset by the
+    // glow radius to keep the whole halo inside the pane. That costs a few
+    // points of inset in exchange for the glow reading evenly on all four
+    // sides instead of being cut off at the window frame.
+    @objc var glowRadius: CGFloat = 0.0 {
+        didSet {
+            updateBorder()
+            updatePath()
         }
     }
 
@@ -68,12 +85,24 @@ class iTermActivePaneBorderView: NSView {
     private func updateBorder() {
         shapeLayer.strokeColor = borderColor.cgColor
         shapeLayer.lineWidth = borderWidth
+        if glowRadius > 0 {
+            shapeLayer.shadowColor = borderColor.cgColor
+            shapeLayer.shadowRadius = glowRadius
+            shapeLayer.shadowOpacity = 1.0
+            shapeLayer.shadowOffset = .zero
+        } else {
+            shapeLayer.shadowOpacity = 0
+        }
     }
 
     private func updatePath() {
-        let rect = bounds.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
+        // Inset by half the stroke so the stroke sits inside the bounds, plus
+        // the glow radius so the halo is not clipped at the window edge.
+        let inset = borderWidth / 2 + glowRadius
+        let rect = bounds.insetBy(dx: inset, dy: inset)
         guard rect.width > 0 && rect.height > 0 else {
             shapeLayer.path = nil
+            shapeLayer.shadowPath = nil
             return
         }
 
@@ -85,12 +114,14 @@ class iTermActivePaneBorderView: NSView {
         let bottomRightCorner = CGPoint(x: rect.maxX, y: rect.minY)
         let bottomLeftCorner = CGPoint(x: rect.minX, y: rect.minY)
 
-        // Clamp radii to not exceed half the smaller dimension
+        // Clamp radii to not exceed half the smaller dimension. The radii were
+        // measured against the window's outside corner, so shrink them by the
+        // glow inset to keep following the same curve.
         let maxRadius = min(rect.width, rect.height) / 2
-        let tlRadius = min(topLeftRadius, maxRadius)
-        let trRadius = min(topRightRadius, maxRadius)
-        let brRadius = min(bottomRightRadius, maxRadius)
-        let blRadius = min(bottomLeftRadius, maxRadius)
+        let tlRadius = min(max(0, topLeftRadius - glowRadius), maxRadius)
+        let trRadius = min(max(0, topRightRadius - glowRadius), maxRadius)
+        let brRadius = min(max(0, bottomRightRadius - glowRadius), maxRadius)
+        let blRadius = min(max(0, bottomLeftRadius - glowRadius), maxRadius)
 
         // Move to start position (after top-left corner)
         path.move(to: CGPoint(x: rect.minX + tlRadius, y: rect.maxY))
@@ -145,5 +176,9 @@ class iTermActivePaneBorderView: NSView {
 
         path.closeSubpath()
         shapeLayer.path = path
+        // Without an explicit shadowPath Core Animation derives the shadow from
+        // the layer's rendered alpha, which for a stroked-but-unfilled path is
+        // an expensive per-frame operation.
+        shapeLayer.shadowPath = glowRadius > 0 ? path : nil
     }
 }

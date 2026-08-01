@@ -2399,3 +2399,13 @@ Bug Fixes:
   Turn it off with the “Show a download progress
   chip in the top right of the terminal?”
   advanced setting.
+
+- The border around the active pane can now be
+  widened and given a glow, so the focused pane
+  stands out in a window split many ways. See
+  the “How wide, in points, should the border
+  around the active pane be?” and “How far, in
+  points, should the active pane border glow?”
+  advanced settings. Turn the border itself on
+  with “Use active pane border” in a profile’s
+  Colors settings.
