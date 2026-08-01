@@ -2569,17 +2569,28 @@ typedef NS_OPTIONS(NSUInteger, iTermCornerFlags) {
     }
 
     NSColor *borderColor = [_delegate sessionViewActivePaneBorderColor];
-    // Use 50% alpha when window is not key
-    if (!self.window.isKeyWindow) {
-        borderColor = [borderColor colorWithAlphaComponent:borderColor.alphaComponent * 0.5];
-    }
     CGFloat glowRadius = MAX(0.0, MIN(24.0, [iTermAdvancedSettingsModel activePaneBorderGlowRadius]));
     if (!isActiveSession) {
-        // An inactive pane gets the same outline faintly and without the glow,
-        // so it describes the layout without competing with the focused pane.
-        const CGFloat fraction = MAX(0.0, MIN(1.0, [iTermAdvancedSettingsModel inactivePaneBorderAlpha]));
-        borderColor = [borderColor colorWithAlphaComponent:borderColor.alphaComponent * fraction];
+        // Prefer a distinct color for inactive panes over merely fading the
+        // active one. Telling panes apart by hue costs nothing in legibility,
+        // whereas the glow spreads inward over the terminal text, so a setup
+        // that leans on color can turn the glow off entirely and still read at
+        // a glance. Falling back to fading keeps the behavior of installs that
+        // have not set a color.
+        NSString *hex = [iTermAdvancedSettingsModel inactivePaneBorderColor];
+        NSColor *explicitColor = hex.length > 0 ? [NSColor colorFromHexString:hex] : nil;
+        if (explicitColor) {
+            borderColor = explicitColor;
+        } else {
+            const CGFloat fraction = MAX(0.0, MIN(1.0, [iTermAdvancedSettingsModel inactivePaneBorderAlpha]));
+            borderColor = [borderColor colorWithAlphaComponent:borderColor.alphaComponent * fraction];
+        }
         glowRadius = 0;
+    }
+    // Use 50% alpha when window is not key. Applied after the active/inactive
+    // choice so an explicit inactive color is dimmed too.
+    if (!self.window.isKeyWindow) {
+        borderColor = [borderColor colorWithAlphaComponent:borderColor.alphaComponent * 0.5];
     }
     _activePaneBorderView.borderColor = borderColor;
     _activePaneBorderView.borderWidth = MAX(0.5, MIN(12.0, [iTermAdvancedSettingsModel activePaneBorderWidth]));

@@ -64,6 +64,7 @@ extern NSString *const iTermAdvancedSettingsDidChange;
 + (int)browserProxyPort;
 + (void)setBrowserProxyPort:(int)value;
 + (BOOL)acceptOSC7;
++ (NSString *)inactivePaneBorderColor;
 + (double)inactivePaneBorderAlpha;
 + (BOOL)outlineEveryPane;
 + (double)activePaneBorderGlowRadius;

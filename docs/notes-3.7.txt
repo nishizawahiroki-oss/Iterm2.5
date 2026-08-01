@@ -2427,3 +2427,11 @@ Bug Fixes:
   “Outline every split pane, not just the active
   one?” and “How faint should the outline around
   an inactive pane be?” advanced settings.
+
+- The outline around an inactive pane can now
+  have its own color instead of only being a
+  faded version of the active one. Telling panes
+  apart by color keeps the terminal text legible,
+  since the glow spreads inward over it. See the
+  “Color of the outline around an inactive pane”
+  advanced setting.
