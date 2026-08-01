@@ -47,6 +47,25 @@ enum
 
 NSString * const DirectoryLocationDomain = @"DirectoryLocationDomain";
 
+// Name to key on-disk state off when the app was launched without -suite.
+//
+// This fork carries its own bundle identifier so it never shares preferences,
+// Sparkle state or LaunchServices registration with a stock iTerm2. On-disk
+// state needs the same guarantee, and -suite alone does not give it: the app
+// can be started without that argument by AppleScript’s `tell application`, by
+// Finder, or by LaunchServices, and the upstream fallbacks are the executable
+// name (“iTerm2”) and the literal “iterm2” — both of which point straight at a
+// stock install’s directories. Deriving from the bundle identifier is
+// fork-specific by construction, so it stays correct if the identifier changes.
+static NSString *iTermDefaultStateDirectoryName(void) {
+    NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
+    NSString *lastComponent = [[bundleID componentsSeparatedByString:@"."] lastObject];
+    if (lastComponent.length > 0) {
+        return lastComponent;
+    }
+    return [[[NSBundle mainBundle] infoDictionary] objectForKey:(id)kCFBundleExecutableKey];
+}
+
 @implementation NSFileManager (iTerm)
 
 /**
@@ -132,7 +151,7 @@ NSString * const DirectoryLocationDomain = @"DirectoryLocationDomain";
 //
 - (NSString *)applicationSupportDirectory {
     NSString *suiteName = [iTermUserDefaults customSuiteName];
-    NSString *executableName = suiteName ?: [[[NSBundle mainBundle] infoDictionary] objectForKey:(id)kCFBundleExecutableKey];
+    NSString *executableName = suiteName ?: iTermDefaultStateDirectoryName();
     NSError *error;
     DLog(@"Want app support directory");
     NSString *result = [self findOrCreateDirectory:NSApplicationSupportDirectory
@@ -158,7 +177,10 @@ NSString * const DirectoryLocationDomain = @"DirectoryLocationDomain";
 - (NSString *)applicationSupportDirectoryWithoutCreating {
     NSString *base = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) lastObject];
     NSString *suiteName = [iTermUserDefaults customSuiteName];
-    NSString *appname = suiteName ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:(NSString *)kCFBundleNameKey];
+    // Upstream keys this off CFBundleName while -applicationSupportDirectory
+    // keys off CFBundleExecutable, so the two disagree whenever they differ.
+    // Use the same name for both.
+    NSString *appname = suiteName ?: iTermDefaultStateDirectoryName();
     return [base stringByAppendingPathComponent:appname];
 }
 
@@ -368,7 +390,7 @@ NSString * const DirectoryLocationDomain = @"DirectoryLocationDomain";
 - (NSString *)_homeDirectoryDotDir {
     NSString *homedir = NSHomeDirectory();
     NSString *suiteName = [iTermUserDefaults customSuiteName];
-    NSString *baseName = suiteName ?: @"iterm2";
+    NSString *baseName = suiteName ?: iTermDefaultStateDirectoryName();
 
     __block NSString *xdgConfigHome = [homedir stringByAppendingPathComponent:@".config"];
     NSString *dotConfigDir = [xdgConfigHome stringByAppendingPathComponent:baseName];
