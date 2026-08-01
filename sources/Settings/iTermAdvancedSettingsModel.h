@@ -510,6 +510,7 @@ extern NSString *const iTermAdvancedSettingsDidChange;
 + (double)windowBorderWidth;
 + (NSString *)windowBorderColor;
 + (NSString *)windowBorderColorUnfocused;
++ (BOOL)sshMissingShellIntegrationCheckEnabled;
 + (NSString *)sshSchemePath;
 + (BOOL)sshURLsSupportPath;
 + (BOOL)startDebugLoggingAutomatically;

@@ -251,6 +251,28 @@ static NSString *const kTurnOffDEC2048OnAutodetectAnnouncementIdentifier = @"Tur
 static NSString *const kShellIntegrationOutOfDateAnnouncementIdentifier =
     @"kShellIntegrationOutOfDateAnnouncementIdentifier";
 
+static NSString *const kMissingSSHShellIntegrationAnnouncementIdentifier =
+    @"kMissingSSHShellIntegrationAnnouncementIdentifier";
+
+// Job name we watch for to arm the missing-Shell-Integration check.
+static NSString *const kSSHJobName = @"ssh";
+
+// How long to wait after `ssh` becomes the foreground job before concluding
+// that the remote host is never going to identify itself. It has to cover DNS,
+// the TCP handshake, key exchange, and a chatty login banner on a slow link,
+// or a healthy host looks broken. It also has to be short enough that the user
+// is still looking at the pane that just failed to do anything useful. Eight
+// seconds clears a normal login by a wide margin. The slow cases that blow
+// past it are dominated by human typing at an authentication prompt, and those
+// are handled by deferring rather than by a longer delay.
+static const NSTimeInterval kMissingSSHShellIntegrationCheckDelay = 8;
+
+// If the tty still has echo off when the check fires the user is typing a
+// password or passphrase, the remote shell has not started, and its silence
+// means nothing. Wait another round instead. Bounded so a session parked at a
+// prompt forever does not keep rearming a timer.
+static const NSInteger kMissingSSHShellIntegrationCheckMaxDeferrals = 5;
+
 static NSString *TERM_ENVNAME = @"TERM";
 static NSString *COLORFGBG_ENVNAME = @"COLORFGBG";
 static NSString *PWD_ENVNAME = @"PWD";
@@ -493,6 +515,15 @@ typedef NS_ENUM(NSUInteger, PTYSessionTurdType) {
     BOOL _timerRunning;
 
     iTermPasswordInputDebouncer *_passwordInputDebouncer;
+
+    // Single-shot timer armed when `ssh` becomes the foreground job. When it
+    // fires we check whether the far end ever reported itself through Shell
+    // Integration. See -updateMissingSSHShellIntegrationCheck…
+    NSTimer *_missingSSHShellIntegrationCheckTimer;
+
+    // How many times the check above has been put off because the tty was in
+    // password-entry mode when it fired.
+    NSInteger _missingSSHShellIntegrationCheckDeferrals;
 
     // Time session was created
     NSDate *_creationDate;
@@ -1168,6 +1199,8 @@ ITERM_WEAKLY_REFERENCEABLE
     [_modeHandler release];
     _passwordInputDebouncer.onRecheck = nil;
     [_passwordInputDebouncer release];
+    [_missingSSHShellIntegrationCheckTimer invalidate];
+    [_missingSSHShellIntegrationCheckTimer release];
     [_metalDisabledTokens release];
     [_badgeSwiftyString release];
     [_backgroundImageSwiftyString release];
@@ -3812,6 +3845,9 @@ webViewConfiguration:(WKWebViewConfiguration *)webViewConfiguration
 // action.
 - (void)setExitedSilently:(BOOL)exited {
     _exited = exited;
+    if (exited) {
+        [self cancelMissingSSHShellIntegrationCheck];
+    }
     [_screen mutateAsynchronously:^(VT100Terminal *terminal, VT100ScreenMutableState *mutableState, id<VT100ScreenDelegate> delegate) {
         mutableState.exited = exited;
     }];
@@ -7311,6 +7347,9 @@ webViewConfiguration:(WKWebViewConfiguration *)webViewConfiguration
         name = self.program.lastPathComponent;
         processTitle = name;
     }
+    // Read the outgoing job name before it is clobbered so the SSH check below
+    // can tell a fresh ssh invocation from a poll that found the same one.
+    NSString *previousJobName = [self.variablesScope valueForVariableName:iTermVariableKeySessionJob];
     [self.variablesScope setValue:name forVariableNamed:iTermVariableKeySessionJob];
     [self.variablesScope setValue:processTitle forVariableNamed:iTermVariableKeySessionProcessTitle];
     [self.variablesScope setValue:displayInfo.commandLine forVariableNamed:iTermVariableKeySessionCommandLine];
@@ -7337,6 +7376,10 @@ webViewConfiguration:(WKWebViewConfiguration *)webViewConfiguration
     } else {
         [_naggingController removeTouchIDForSudoOffer];
     }
+
+    [self updateMissingSSHShellIntegrationCheckWithJobName:name
+                                           previousJobName:previousJobName
+                                               commandLine:displayInfo.commandLine];
 
     NSNumber *effectiveShellPID = @(effectivePid);
     if (!_exited) {
@@ -18621,6 +18664,222 @@ static const NSTimeInterval PTYSessionFocusReportBellSquelchTimeIntervalThreshol
         }
     }];
     [self queueAnnouncement:announcement identifier:kShellIntegrationOutOfDateAnnouncementIdentifier];
+}
+
+#pragma mark - Missing Shell Integration over ssh
+
+// Without Shell Integration on the far end, iTerm2 never learns the remote
+// host or the remote working directory, so anything that needs them — most
+// visibly ⌘-click to download a file — quietly does nothing. There is no way
+// for the user to tell that apart from a bug, so say so.
+//
+// Entry point: called from -setCurrentForegroundJobProcessInfo: every time the
+// foreground job is recomputed.
+- (void)updateMissingSSHShellIntegrationCheckWithJobName:(NSString *)jobName
+                                         previousJobName:(NSString *)previousJobName
+                                             commandLine:(NSString *)commandLine {
+    if (![jobName isEqualToString:kSSHJobName]) {
+        // Either the user never started ssh or they just got out of it. Either
+        // way a pending check is now meaningless.
+        [self cancelMissingSSHShellIntegrationCheck];
+        return;
+    }
+    if ([previousJobName isEqualToString:kSSHJobName]) {
+        // ssh was already the foreground job, so this is just another poll of
+        // the same invocation. It is already armed, or it already had its say.
+        return;
+    }
+    if (![iTermAdvancedSettingsModel sshMissingShellIntegrationCheckEnabled]) {
+        return;
+    }
+    if (![self missingSSHShellIntegrationInfoForCommandLine:commandLine]) {
+        return;
+    }
+    DLog(@"%@: arm missing shell integration check for %@", self, commandLine);
+    RLog(@"Arming missing SSH shell integration check");
+    _missingSSHShellIntegrationCheckDeferrals = 0;
+    [self scheduleMissingSSHShellIntegrationCheckWithCommandLine:commandLine];
+}
+
+- (void)scheduleMissingSSHShellIntegrationCheckWithCommandLine:(NSString *)commandLine {
+    [self cancelMissingSSHShellIntegrationCheck];
+    NSString *commandLineCopy = [[commandLine copy] autorelease];
+    __weak __typeof(self) weakSelf = self;
+    _missingSSHShellIntegrationCheckTimer =
+        [[NSTimer scheduledTimerWithTimeInterval:kMissingSSHShellIntegrationCheckDelay
+                                         repeats:NO
+                                           block:^(NSTimer *timer) {
+        [weakSelf missingSSHShellIntegrationCheckDidFireWithCommandLine:commandLineCopy];
+    }] retain];
+}
+
+- (void)cancelMissingSSHShellIntegrationCheck {
+    if (!_missingSSHShellIntegrationCheckTimer) {
+        return;
+    }
+    DLog(@"%@: cancel missing shell integration check", self);
+    [_missingSSHShellIntegrationCheckTimer invalidate];
+    [_missingSSHShellIntegrationCheckTimer release];
+    _missingSSHShellIntegrationCheckTimer = nil;
+}
+
+- (void)missingSSHShellIntegrationCheckDidFireWithCommandLine:(NSString *)commandLine {
+    // The timer is single-shot and has already fired, so it just needs to be
+    // let go of; it must not be invalidated through -cancel… because a
+    // deferral below wants to schedule a fresh one.
+    [_missingSSHShellIntegrationCheckTimer release];
+    _missingSSHShellIntegrationCheckTimer = nil;
+
+    if (_exited) {
+        return;
+    }
+    if (![self.jobName isEqualToString:kSSHJobName]) {
+        // ssh finished or the user started something else in the meantime.
+        DLog(@"%@: job is now %@; skip missing shell integration check", self, self.jobName);
+        return;
+    }
+    if (_passwordInput &&
+        _missingSSHShellIntegrationCheckDeferrals < kMissingSSHShellIntegrationCheckMaxDeferrals) {
+        // The tty has echo off: the user is typing a password or a key
+        // passphrase and the remote shell has not started yet, so it has had no
+        // chance to report anything. Come back later.
+        DLog(@"%@: at a password prompt; defer missing shell integration check", self);
+        _missingSSHShellIntegrationCheckDeferrals += 1;
+        [self scheduleMissingSSHShellIntegrationCheckWithCommandLine:commandLine];
+        return;
+    }
+    iTermSSHLoginCommandInfo *info = [self missingSSHShellIntegrationInfoForCommandLine:commandLine];
+    if (!info) {
+        return;
+    }
+    id<VT100RemoteHostReading> host = [self.screen remoteHostOnLine:self.screen.numberOfLines];
+    if (host.localityState == VT100RemoteHostLocalityRemote) {
+        // The far end identified itself, which is exactly what Shell
+        // Integration is for. Nothing to complain about.
+        DLog(@"%@: remote host %@ is known; no announcement", self, host);
+        return;
+    }
+    // Note that a host whose locality is Localhost is deliberately not treated
+    // as success: when the local shell has Shell Integration but the remote one
+    // does not, the last line still carries the local host, and that is the
+    // whole case this check exists for.
+    RLog(@"Announcing missing SSH shell integration for %@", info.accountIdentifier);
+    [self showMissingSSHShellIntegrationAnnouncementForInfo:info];
+}
+
+// Returns nil if this session should be left alone, or facts about the ssh
+// destination if it is a candidate for the announcement. Checked both when the
+// timer is armed and when it fires, since the session can change in between.
+- (iTermSSHLoginCommandInfo *)missingSSHShellIntegrationInfoForCommandLine:(NSString *)commandLine {
+    if (_exited) {
+        return nil;
+    }
+    if (_conductor != nil) {
+        // The session is using iTerm2's own ssh integration (an ssh profile or
+        // it2ssh). The remote host and directory come over the conductor, so
+        // nothing needs to be installed on the far end and the last line's
+        // remote host is not how we would find out.
+        DLog(@"%@: conductor is present; no missing shell integration check", self);
+        return nil;
+    }
+    if (_tmuxMode != TMUX_NONE) {
+        // In a tmux gateway or a tmux integration pane the foreground job and
+        // the screen contents do not line up the way this check assumes.
+        return nil;
+    }
+    if (self.isSingleUseSession) {
+        // Launched for one focused task; don't nag.
+        return nil;
+    }
+    if ([self hasAnnouncementWithIdentifier:kMissingSSHShellIntegrationAnnouncementIdentifier]) {
+        return nil;
+    }
+    iTermSSHLoginCommandInfo *info =
+        [iTermSSHLoginCommandInfo infoForInteractiveLoginCommandLine:commandLine];
+    if (!info) {
+        // Not an ssh invocation that ends in an interactive login shell (a
+        // one-shot remote command, a tunnel, and so on), so Shell Integration
+        // would not run there even if it were installed.
+        return nil;
+    }
+    NSString *theKey = [self missingSSHShellIntegrationUserDefaultsKeyForAccount:info.accountIdentifier];
+    if ([[iTermUserDefaults userDefaults] boolForKey:theKey]) {
+        DLog(@"%@: suppressed for %@", self, info.accountIdentifier);
+        return nil;
+    }
+    return info;
+}
+
+// NoSync because this is a record of what the user has dismissed, not a
+// configuration setting worth syncing to a shared prefs file.
+- (NSString *)missingSSHShellIntegrationUserDefaultsKeyForAccount:(NSString *)account {
+    return [NSString stringWithFormat:@"NoSyncSuppressMissingSSHShellIntegrationAnnouncementForAccount_%@",
+            account];
+}
+
+- (void)showMissingSSHShellIntegrationAnnouncementForInfo:(iTermSSHLoginCommandInfo *)info {
+    NSString *theKey = [self missingSSHShellIntegrationUserDefaultsKeyForAccount:info.accountIdentifier];
+    NSString *destination = info.destination;
+    NSUserDefaults *userDefaults = [iTermUserDefaults userDefaults];
+    __weak __typeof(self) weakSelf = self;
+    iTermAnnouncementViewController *announcement =
+    [iTermAnnouncementViewController announcementWithTitle:@"Shell Integration isn’t reporting from this host, so iTerm2 can’t see the remote directory: ⌘-clicking a file to download it does nothing."
+                                                     style:kiTermAnnouncementViewStyleQuestion
+                                               withActions:@[ @"Install Shell Integration", @"Use it2ssh", @"Never for This Host" ]
+                                                completion:^(int selection) {
+        switch (selection) {
+            case -2:  // Dismiss programmatically
+                break;
+
+            case -1:  // Dismissed without choosing
+                break;
+
+            case 0:  // Install Shell Integration
+                [weakSelf tryToRunShellIntegrationInstallerWithPromptCheck:YES];
+                break;
+
+            case 1:  // Use it2ssh
+                [weakSelf explainIt2sshForDestination:destination];
+                break;
+
+            case 2:  // Never for this host
+                [userDefaults setBool:YES forKey:theKey];
+                break;
+        }
+    }];
+    [self queueAnnouncement:announcement identifier:kMissingSSHShellIntegrationAnnouncementIdentifier];
+}
+
+// This deliberately explains rather than acts. The announcement is shown while
+// ssh is still the foreground job, so anything typed now goes to the remote
+// side (where it2ssh does not exist) — or, worse, into an authentication
+// prompt, where it would be sent as a password. The command is offered on the
+// pasteboard instead so the user can run it when they are back at a local
+// prompt.
+- (void)explainIt2sshForDestination:(NSString *)destination {
+    NSString *command = [NSString stringWithFormat:@"it2ssh %@", destination];
+    NSString *title =
+        [NSString stringWithFormat:
+         @"iTerm2 ships a command called it2ssh that pushes Shell Integration over the connection "
+         @"itself, so the remote host and working directory are tracked without installing anything "
+         @"on the remote machine. That makes it the right choice for shared hosts whose dotfiles you "
+         @"can’t or would rather not change.\n\n"
+         @"Next time, at a local prompt, run:\n\n"
+         @"    %@\n\n"
+         @"It is already on your PATH in new iTerm2 sessions.", command];
+    const iTermWarningSelection selection =
+        [iTermWarning showWarningWithTitle:title
+                                   actions:@[ @"OK", @"Copy Command" ]
+                                 accessory:nil
+                                identifier:nil
+                               silenceable:kiTermWarningTypePersistent
+                                   heading:@"Use it2ssh instead of ssh"
+                                    window:self.view.window];
+    if (selection == kiTermWarningSelection1) {
+        NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
+        [pasteboard clearContents];
+        [pasteboard setString:command forType:NSPasteboardTypeString];
+    }
 }
 
 - (BOOL)screenShouldReduceFlicker {

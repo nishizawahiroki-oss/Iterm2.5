@@ -2435,3 +2435,19 @@ Bug Fixes:
   since the glow spreads inward over it. See the
   “Color of the outline around an inactive pane”
   advanced setting.
+
+- When you ssh somewhere that has no Shell
+  Integration installed, iTerm2 can now say so
+  instead of leaving you to wonder why ⌘-click
+  to download a file does nothing. A few seconds
+  after ssh starts, if the remote host still
+  hasn’t identified itself, an announcement
+  offers to install Shell Integration, explains
+  how it2ssh gets the same result without
+  touching the remote machine, or silences the
+  warning for that host. Sessions using iTerm2’s
+  own ssh integration, one-shot remote commands
+  and tunnels are left alone. Off by default;
+  see the “Point out when an ssh session’s
+  remote host never reports itself?” advanced
+  setting.
