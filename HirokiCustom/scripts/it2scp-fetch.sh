@@ -22,6 +22,8 @@
 #   --progress-dir DIR where to write ID.json. Default ~/.cache/iterm2-scp
 #   --session NAME     tmux session to run in. Default it2scp
 #   --no-tmux          run in the foreground instead of detaching into tmux.
+#   --no-search        fail instead of searching when the path does not exist.
+#   --search-depth N   how deep to search. Default 4.
 #   --resolve-only     print the resolved ssh target and exit.
 #   --from-env         take every option from IT2SCP_* environment variables
 #                      instead of argv. Used internally when re-entering under
@@ -51,6 +53,9 @@ PROGRESS_DIR="$HOME/.cache/iterm2-scp"
 TMUX_SESSION="it2scp"
 USE_TMUX=1
 RESOLVE_ONLY=0
+SEARCH=1
+SEARCH_DEPTH=4
+SEARCH_LIMIT=20
 
 if [ "${1-}" = "--from-env" ]; then
     HOST=${IT2SCP_HOST-}
@@ -58,6 +63,8 @@ if [ "${1-}" = "--from-env" ]; then
     DEST_ROOT=${IT2SCP_DEST_ROOT:-$DEST_ROOT}
     ID=${IT2SCP_ID-}
     PROGRESS_DIR=${IT2SCP_PROGRESS_DIR:-$PROGRESS_DIR}
+    SEARCH=${IT2SCP_SEARCH:-1}
+    SEARCH_DEPTH=${IT2SCP_SEARCH_DEPTH:-$SEARCH_DEPTH}
     USE_TMUX=0
 else
     while [ $# -gt 0 ]; do
@@ -69,6 +76,8 @@ else
             --progress-dir) PROGRESS_DIR=${2-}; shift 2 ;;
             --session)      TMUX_SESSION=${2-}; shift 2 ;;
             --no-tmux)      USE_TMUX=0; shift ;;
+            --no-search)    SEARCH=0; shift ;;
+            --search-depth) SEARCH_DEPTH=${2-}; shift 2 ;;
             --resolve-only) RESOLVE_ONLY=1; shift ;;
             -h|--help)      usage; exit 0 ;;
             *)              die "unknown argument: $1" ;;
@@ -172,6 +181,10 @@ emit() {
         "$errfield" "$(date +%s)" > "$tmp" && mv -f "$tmp" "$PROGRESS_FILE"
 }
 
+finish_error() {
+    emit error 0 "" "" "$1"
+}
+
 # --------------------------------------------------------------- the transfer
 
 # Single-quote a string for the remote shell: scp splits its argument at the
@@ -213,11 +226,58 @@ human_eta() {
     }'
 }
 
+# Resolve a remote path that may not exist where we guessed.
+#
+# iTerm2 turns the clicked text into an absolute path by joining it with the
+# session's remote working directory, which is right only when the file sits
+# directly under that directory. A build log printed as "out.log" but living in
+# "logs/out.log" would not be found. So when the joined path does not exist,
+# walk up to the nearest ancestor that does — that is the working directory the
+# join started from — and search under it for the basename.
+#
+# Everything happens in one ssh round trip, and the search is bounded by depth
+# and by the number of results so that clicking a common name like "log" in a
+# home directory cannot turn into a filesystem-wide crawl.
+resolve_remote_path() {
+    [ "$SEARCH" = 1 ] || { printf '%s\n' "$REMOTE"; return 0; }
+
+    local remote_script
+    remote_script=$(cat <<REMOTE_EOF
+p=$(shell_quote_remote "$REMOTE")
+if [ -e "\$p" ]; then printf '%s\n' "\$p"; exit 0; fi
+b=\$(basename -- "\$p")
+d=\$(dirname -- "\$p")
+while [ "\$d" != "/" ] && [ ! -d "\$d" ]; do d=\$(dirname -- "\$d"); done
+[ -d "\$d" ] || exit 1
+find "\$d" -maxdepth $SEARCH_DEPTH -name "\$b" -print 2>/dev/null | head -$SEARCH_LIMIT
+REMOTE_EOF
+)
+    ssh -o BatchMode=yes -o ConnectTimeout=20 "$SSH_TARGET" "$remote_script" 2>/dev/null
+}
+
 run_transfer() {
     emit starting 0 "" ""
 
-    local errlog rc total target
+    local errlog rc total target matches count
     errlog=$(mktemp "${TMPDIR:-/tmp}/it2scp.err.XXXXXX")
+
+    matches=$(resolve_remote_path)
+    count=$(printf '%s' "$matches" | grep -c . )
+    if [ "$count" -eq 0 ]; then
+        finish_error "Could not find “${BASENAME}” on ${SSH_TARGET}, at ${REMOTE} or anywhere within ${SEARCH_DEPTH} levels of the nearest existing parent directory."
+        rm -f "$errlog"
+        return 1
+    fi
+    if [ "$count" -gt 1 ]; then
+        local list
+        list=$(printf '%s' "$matches" | tr '\n' ' ')
+        finish_error "“${BASENAME}” is ambiguous on ${SSH_TARGET}: ${list}. Click a longer path to disambiguate."
+        rm -f "$errlog"
+        return 1
+    fi
+    REMOTE=$matches
+    BASENAME=${REMOTE##*/}
+
     target="$DEST_DIR/$BASENAME"
 
     total=$(remote_kib)

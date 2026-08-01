@@ -24,6 +24,15 @@ absolute remote path and then hands host + path to this script, which:
   window per transfer, so `tmux attach -t it2scp` shows every download
 - asks the remote for the total size, then polls the growing local copy to
   publish percent, rate and ETA as JSON in `~/.cache/iterm2-scp/<id>.json`
+- finds the file when the path iTerm2 guessed is wrong. iTerm2 builds an
+  absolute path by joining the clicked text with the session's remote working
+  directory, which only holds when the file sits directly under it: a log
+  printed as `out.log` but living in `logs/out.log` would not be there. When
+  the joined path does not exist the script walks up to the nearest ancestor
+  that does, which is the working directory the join started from, and
+  searches under it for the basename. One match is used, several are reported
+  as ambiguous, none is an error. Bounded by `--search-depth` (default 4) and
+  by 20 results so a common name cannot become a filesystem crawl.
 
 Run it by hand the same way iTerm2 does:
 
