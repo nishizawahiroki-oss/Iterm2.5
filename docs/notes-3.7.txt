@@ -2418,3 +2418,12 @@ Bug Fixes:
   window border glow?” advanced settings. Turn
   the border itself on with “Show border around
   windows” in Appearance settings.
+
+- Every split pane can now be outlined, not just
+  the active one, with the inactive panes drawn
+  faintly and without the glow. That makes the
+  split layout readable at a glance while the
+  focused pane still stands out. See the
+  “Outline every split pane, not just the active
+  one?” and “How faint should the outline around
+  an inactive pane be?” advanced settings.

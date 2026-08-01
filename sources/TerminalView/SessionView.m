@@ -2547,7 +2547,14 @@ typedef NS_OPTIONS(NSUInteger, iTermCornerFlags) {
 
 - (void)updateActivePaneBorder {
     const BOOL isActiveSession = [_delegate sessionViewIsActiveSession];
-    const BOOL shouldShow = ([_delegate sessionViewUseActivePaneBorder] && isActiveSession);
+    // Outlining every pane makes the split layout legible on its own, which the
+    // active-only border cannot do: with one outline there is nothing to
+    // compare it against, so a glance tells you where focus is but not where
+    // the panes divide. The inactive outlines are drawn faint so focus still
+    // reads first.
+    const BOOL outlineEveryPane = [iTermAdvancedSettingsModel outlineEveryPane];
+    const BOOL shouldShow = ([_delegate sessionViewUseActivePaneBorder] &&
+                             (isActiveSession || outlineEveryPane));
 
     DLog(@"updateActivePaneBorder: isActiveSession=%d shouldShow=%d window=%d", isActiveSession, shouldShow, (int)self.window.windowNumber);
 
@@ -2566,9 +2573,17 @@ typedef NS_OPTIONS(NSUInteger, iTermCornerFlags) {
     if (!self.window.isKeyWindow) {
         borderColor = [borderColor colorWithAlphaComponent:borderColor.alphaComponent * 0.5];
     }
+    CGFloat glowRadius = MAX(0.0, MIN(24.0, [iTermAdvancedSettingsModel activePaneBorderGlowRadius]));
+    if (!isActiveSession) {
+        // An inactive pane gets the same outline faintly and without the glow,
+        // so it describes the layout without competing with the focused pane.
+        const CGFloat fraction = MAX(0.0, MIN(1.0, [iTermAdvancedSettingsModel inactivePaneBorderAlpha]));
+        borderColor = [borderColor colorWithAlphaComponent:borderColor.alphaComponent * fraction];
+        glowRadius = 0;
+    }
     _activePaneBorderView.borderColor = borderColor;
     _activePaneBorderView.borderWidth = MAX(0.5, MIN(12.0, [iTermAdvancedSettingsModel activePaneBorderWidth]));
-    _activePaneBorderView.glowRadius = MAX(0.0, MIN(24.0, [iTermAdvancedSettingsModel activePaneBorderGlowRadius]));
+    _activePaneBorderView.glowRadius = glowRadius;
 
     // Use the appropriate content frame based on session type
     if (self.isBrowser) {
