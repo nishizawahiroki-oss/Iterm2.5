@@ -2409,3 +2409,12 @@ Bug Fixes:
   advanced settings. Turn the border itself on
   with “Use active pane border” in a profile’s
   Colors settings.
+
+- The border around a window can now be widened
+  and given a glow, so the focused window stands
+  out when several are open. See the “How wide,
+  in points, should the border around a window
+  be?” and “How far, in points, should the
+  window border glow?” advanced settings. Turn
+  the border itself on with “Show border around
+  windows” in Appearance settings.

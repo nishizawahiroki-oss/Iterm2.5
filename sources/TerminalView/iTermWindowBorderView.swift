@@ -11,7 +11,10 @@ class iTermWindowBorderView: NSView {
     private let shapeLayer = CAShapeLayer()
 
     @objc var borderColor: NSColor = NSColor(white: 0.5, alpha: 0.75) {
-        didSet { shapeLayer.strokeColor = borderColor.cgColor }
+        didSet {
+            shapeLayer.strokeColor = borderColor.cgColor
+            updateGlow()
+        }
     }
 
     @objc var borderWidth: CGFloat = 1 {
@@ -27,6 +30,21 @@ class iTermWindowBorderView: NSView {
 
     @objc var outset: CGFloat = 0 {
         didSet { updatePath() }
+    }
+
+    // Radius of the glow drawn around the stroke, in points. Zero draws a plain
+    // stroke, which is the stock appearance.
+    //
+    // The glow is a layer shadow tinted with the border color, so it spreads
+    // both inward and outward from the stroke. Outward is off the edge of the
+    // window, where nothing is drawn at all, so the path is inset by the glow
+    // radius to keep the whole halo on screen. That is why turning the glow up
+    // walks the border inward rather than making it bleed outside the window.
+    @objc var glowRadius: CGFloat = 0 {
+        didSet {
+            updateGlow()
+            updatePath()
+        }
     }
 
     @objc var haveLeftEdge: Bool = false { didSet { updatePath() } }
@@ -76,11 +94,24 @@ class iTermWindowBorderView: NSView {
         return nil
     }
 
+    private func updateGlow() {
+        if glowRadius > 0 {
+            shapeLayer.shadowColor = borderColor.cgColor
+            shapeLayer.shadowRadius = glowRadius
+            shapeLayer.shadowOpacity = 1
+            shapeLayer.shadowOffset = .zero
+        } else {
+            shapeLayer.shadowOpacity = 0
+            shapeLayer.shadowPath = nil
+        }
+    }
+
     private func updatePath() {
-        let effectiveInset = borderWidth / 2 - outset
+        let effectiveInset = borderWidth / 2 - outset + glowRadius
         let inset = bounds.insetBy(dx: effectiveInset, dy: effectiveInset)
         guard inset.width > 0 && inset.height > 0 else {
             shapeLayer.path = nil
+            shapeLayer.shadowPath = nil
             return
         }
         let r = max(0, min(cornerRadius, min(inset.width, inset.height) / 2))
@@ -162,5 +193,9 @@ class iTermWindowBorderView: NSView {
         }
 
         shapeLayer.path = path
+        // Without an explicit shadowPath Core Animation derives the shadow from
+        // the layer's rendered alpha every frame, which is expensive for a
+        // stroked, unfilled path spanning the whole window.
+        shapeLayer.shadowPath = glowRadius > 0 ? path : nil
     }
 }

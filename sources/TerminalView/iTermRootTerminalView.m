@@ -899,8 +899,9 @@ static NSColor *iTermWindowBorderColorFromSetting(NSString *setting) {
     // inset by half the border width, so its corner radius is the window's
     // outer radius minus that inset to keep the outer edge concentric with the
     // window corner.
-    const CGFloat borderWidth = 1;
+    const CGFloat borderWidth = MAX(0.5, MIN(12.0, [iTermAdvancedSettingsModel windowBorderWidth]));
     _windowBorderView.borderWidth = borderWidth;
+    _windowBorderView.glowRadius = MAX(0.0, MIN(32.0, [iTermAdvancedSettingsModel windowBorderGlowRadius]));
     _windowBorderView.outset = 0;
     _windowBorderView.cornerRadius = MAX(0, [self resolvedWindowBorderCornerRadius] - borderWidth / 2);
     _windowBorderView.haveLeftEdge = self.delegate.haveLeftBorder;

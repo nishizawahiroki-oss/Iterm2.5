@@ -503,6 +503,8 @@ extern NSString *const iTermAdvancedSettingsDidChange;
 + (NSString *)splitPaneTargetDropBorderColor;
 + (NSString *)splitPaneTargetDropInnerBorderColor;
 + (BOOL)squareWindowCorners;
++ (double)windowBorderGlowRadius;
++ (double)windowBorderWidth;
 + (NSString *)windowBorderColor;
 + (NSString *)windowBorderColorUnfocused;
 + (NSString *)sshSchemePath;
