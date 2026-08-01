@@ -2567,6 +2567,8 @@ typedef NS_OPTIONS(NSUInteger, iTermCornerFlags) {
         borderColor = [borderColor colorWithAlphaComponent:borderColor.alphaComponent * 0.5];
     }
     _activePaneBorderView.borderColor = borderColor;
+    _activePaneBorderView.borderWidth = MAX(0.5, MIN(12.0, [iTermAdvancedSettingsModel activePaneBorderWidth]));
+    _activePaneBorderView.glowRadius = MAX(0.0, MIN(24.0, [iTermAdvancedSettingsModel activePaneBorderGlowRadius]));
 
     // Use the appropriate content frame based on session type
     if (self.isBrowser) {

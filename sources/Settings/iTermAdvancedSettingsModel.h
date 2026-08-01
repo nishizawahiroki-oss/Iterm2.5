@@ -64,6 +64,8 @@ extern NSString *const iTermAdvancedSettingsDidChange;
 + (int)browserProxyPort;
 + (void)setBrowserProxyPort:(int)value;
 + (BOOL)acceptOSC7;
++ (double)activePaneBorderGlowRadius;
++ (double)activePaneBorderWidth;
 + (double)activeUpdateCadence;
 + (int)adaptiveFrameRateThroughputThreshold;
 + (BOOL)addTabButtonUsesCurrentProfile;
