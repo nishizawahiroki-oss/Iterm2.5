@@ -193,9 +193,22 @@ class iTermWindowBorderView: NSView {
         }
 
         shapeLayer.path = path
-        // Without an explicit shadowPath Core Animation derives the shadow from
-        // the layer's rendered alpha every frame, which is expensive for a
-        // stroked, unfilled path spanning the whole window.
-        shapeLayer.shadowPath = glowRadius > 0 ? path : nil
+        // Core Animation treats shadowPath as a filled region, so handing it the
+        // border outline casts a shadow from the whole enclosed rectangle and
+        // washes the window's interior with the border color. Expand the path
+        // into the area the stroke actually covers — a thin ring — so only the
+        // line glows.
+        //
+        // An explicit shadowPath is worth the trouble: without one Core
+        // Animation derives the shadow from the layer's rendered alpha every
+        // frame, which is expensive for a path spanning the whole window.
+        if glowRadius > 0 {
+            shapeLayer.shadowPath = path.copy(strokingWithWidth: borderWidth,
+                                              lineCap: .butt,
+                                              lineJoin: .miter,
+                                              miterLimit: 10)
+        } else {
+            shapeLayer.shadowPath = nil
+        }
     }
 }
