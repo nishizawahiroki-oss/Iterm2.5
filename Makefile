@@ -693,3 +693,19 @@ hiroki-run: hiroki
 hiroki-install: hiroki
 	rm -rf "$(HIROKI_APP)"
 	cp -R "$(BUILD_DIR)/Development/iTerm2.app" "$(HIROKI_APP)"
+
+# Deployment build of the fork. Prefer this for daily use: the Development
+# configuration defines DEBUG, which enables upstream's assertions, and the one
+# in -[iTermCharacterSource drawWithOffset:iteration:] ("Context not fully
+# cleared after drawing") aborts the app when a new pane rasterizes a glyph.
+# Deployment is also optimized.
+hiroki-prod:
+	cp plists/hiroki-iTerm2.plist plists/iTerm2.plist
+	xcodebuild -scheme iTerm2 -configuration Deployment -destination 'platform=macOS' -skipPackagePluginValidation $(SIGNING_FLAGS) $(ARCH_FLAGS) SYMROOT="$(BUILD_DIR)" ENABLE_ADDRESS_SANITIZER=NO && \
+	chmod -R go+rX $(BUILD_DIR)/Deployment
+	install -m 0755 HirokiCustom/scripts/it2scp-fetch.sh \
+	  "$(BUILD_DIR)/Deployment/iTerm2.app/Contents/Resources/it2scp-fetch.sh"
+
+hiroki-prod-install: hiroki-prod
+	rm -rf "$(HIROKI_APP)"
+	cp -R "$(BUILD_DIR)/Deployment/iTerm2.app" "$(HIROKI_APP)"
